@@ -1,7 +1,8 @@
 // ============================================================
 // כפילויות ברקוד (מיזוג מוצרים עם ברקוד דומה) + יומן שינויים
 // ============================================================
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchMissingImages, productsWithoutImage } from './lookup.js'
 import { similarPairs, mergeProducts, gtinValid, stockOf, list } from './db.js'
 import { Modal, money, ProductThumb, toast, confirmDlg, useVersion, fmtDT, Empty } from './ui.jsx'
 
@@ -148,4 +149,58 @@ function describe(r) {
     default:
       return r.productName || ''
   }
+}
+
+// ---------- חיפוש תמונות חינמי (Open Food Facts) ----------
+
+export function ImageFetch({ onClose }) {
+  const [st, setSt] = useState(null)
+  const [running, setRunning] = useState(false)
+  const stop = useRef(false)
+  const total = productsWithoutImage().length
+  useEffect(() => () => (stop.current = true), [])
+  async function go() {
+    if (!navigator.onLine) return toast('אין אינטרנט', 'err')
+    stop.current = false
+    setRunning(true)
+    const r = await fetchMissingImages(setSt, () => stop.current)
+    setRunning(false)
+    setSt(r)
+    toast(`✓ נמצאו ${r.found} תמונות`)
+  }
+  const pct = st?.total ? Math.round((st.done / st.total) * 100) : 0
+  return (
+    <Modal title="🖼 חיפוש תמונות למוצרים" onClose={onClose} small>
+      <p className="muted">
+        מחפש לפי הברקוד במאגר החינמי Open Food Facts, רק למוצרים פעילים שאין להם תמונה. לא דורס תמונה קיימת. מוצרים ישראליים קטנים לרוב לא יימצאו — להם מצלמים בעריכת המוצר.
+      </p>
+      {!st && <p>יש <b>{total}</b> מוצרים בלי תמונה עם ברקוד.</p>}
+      {st && (
+        <div>
+          <div style={{ height: 10, background: '#e5e7eb', borderRadius: 6, overflow: 'hidden' }}>
+            <div style={{ width: pct + '%', height: '100%', background: '#16a34a' }} />
+          </div>
+          <p>
+            נבדקו {st.done} מתוך {st.total} · נמצאו <b>{st.found}</b> תמונות
+            {running && st.current ? <span className="muted"> · {st.current}</span> : ''}
+            {!running && st.stopped ? ' · נעצר' : ''}
+          </p>
+        </div>
+      )}
+      <div className="row gap-s">
+        {!running ? (
+          <button className="btn primary" disabled={!total} onClick={go}>
+            {st ? 'חפש שוב' : 'התחל חיפוש'}
+          </button>
+        ) : (
+          <button className="btn" onClick={() => (stop.current = true)}>
+            עצור
+          </button>
+        )}
+        <button className="btn" onClick={onClose}>
+          סגור
+        </button>
+      </div>
+    </Modal>
+  )
 }
