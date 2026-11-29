@@ -634,7 +634,7 @@ function RecentSales({ user, onClose }) {
   useVersion()
   const [all, setAll] = useState(false)
   const dev = deviceId()
-  const users = new Map(list('user').map((u) => [u.id, u.name]))
+  const users = new Map(list('user', true).map((u) => [u.id, u.name]))
   const sales = list('sale')
     .filter((s) => all || s.device === dev)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))

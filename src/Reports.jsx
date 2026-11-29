@@ -53,7 +53,7 @@ export function Reports({ user }) {
   const eIso = end.toISOString()
 
   const r = useMemo(() => {
-    const users = new Map(list('user').map((u) => [u.id, u.name]))
+    const users = new Map(list('user', true).map((u) => [u.id, u.name]))
     const sales = list('sale').filter((s) => s.createdAt >= sIso && s.createdAt < eIso && (device === 'all' || s.device === device))
     const ok = sales.filter((s) => !s.voided)
     const voided = sales.filter((s) => s.voided)
@@ -546,7 +546,7 @@ export function CashCount({ user }) {
   const byDenoms = round2(DENOMS.reduce((s, d) => s + d * (Number(qty[d]) || 0), 0))
   const counted = direct !== '' ? Number(direct) : byDenoms
   const diff = round2(counted - st.expected)
-  const users = new Map(list('user').map((u) => [u.id, u.name]))
+  const users = new Map(list('user', true).map((u) => [u.id, u.name]))
   const history = list('count')
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 30)

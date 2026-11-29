@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DEMO, initDb, list, getSetting, setSetting, get, save, saveMany, hashPin, ensureDefaultManager, deviceName, setDeviceName, wipeLocal, KINDS } from './db.js'
+import { DEMO, initDb, list, getSetting, setSetting, get, save, saveMany, remove, hashPin, ensureDefaultManager, deviceName, setDeviceName, wipeLocal, KINDS } from './db.js'
 import { startSync, syncNow, cloudConfigured, cloudLogin, cloudSignup, cloudResetPassword, cloudSetPassword, cloudLogout, setCloudConfig, nedarimFnUrl, sb, adminEnterStore, sendPasswordReset } from './sync.js'
 import { ParentTopup } from './Credit.jsx'
 import { useFingerprint, fpIdentify, fpEnroll } from './fp.js'
@@ -771,6 +771,15 @@ function UserEditor({ u, me, onClose }) {
     toast('נשמר')
     onClose()
   }
+  async function del() {
+    if (u.id === me.id) return toast('אי אפשר למחוק את עצמך', 'err')
+    if (u.role === 'manager' && list('user').filter((x) => x.role === 'manager' && x.active !== false && x.id !== u.id).length < 1)
+      return toast('חייב להישאר לפחות מנהל אחד', 'err')
+    if (!(await confirmDlg(`למחוק את ${u.name}?\nהמכירות שלו נשארות בדוחות עם השם שלו.\nאם רק צריך לחסום כניסה — עדיף לכבות "פעיל".`, '🗑 מחק'))) return
+    remove('user', u.id)
+    toast('נמחק')
+    onClose()
+  }
   return (
     <Modal title={u.id ? 'עריכת משתמש' : 'מוכר חדש'} onClose={onClose} small>
       <Field label="שם">
@@ -824,6 +833,11 @@ function UserEditor({ u, me, onClose }) {
       <button className="btn primary big grow" onClick={ok}>
         שמור
       </button>
+      {u.id && u.id !== me.id && (
+        <button className="btn danger grow" style={{ marginTop: 8 }} onClick={del}>
+          🗑 מחק משתמש
+        </button>
+      )}
     </Modal>
   )
 }

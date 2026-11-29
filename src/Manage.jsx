@@ -294,7 +294,7 @@ const TXT = { topup: 'טעינה', purchase: 'קנייה', refund: 'החזר (ב
 
 function CustomerHistory({ c, user, onClose, onTopup }) {
   useVersion()
-  const users = new Map(list('user').map((u) => [u.id, u.name]))
+  const users = new Map(list('user', true).map((u) => [u.id, u.name]))
   const txs = list('wallet')
     .filter((w) => w.customerId === c.id)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
