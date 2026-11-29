@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useScanTarget } from './scan.js'
 import { askSimilar } from './BarcodeMatch.jsx'
-import { DupTool, AuditLog } from './Dups.jsx'
+import { DupTool, AuditLog, ImageFetch } from './Dups.jsx'
 import Receive from './Receive.jsx'
 import { retryTempNames, approveName, lookupBarcode } from './lookup.js'
 import { list, get, save, remove, productCodes, sameCode, splitCodes, similarProducts, similarPairs, gtinValid, audit, balanceOf, stockOf, topup, buildTopup, voidTopup, receiveStock, setStockTo, round2, getSetting } from './db.js'
@@ -418,6 +418,7 @@ export function Inventory({ user }) {
   const [scanMode, setScanMode] = useState(false)
   const [dups, setDups] = useState(false)
   const [log, setLog] = useState(false)
+  const [imgs, setImgs] = useState(false)
   const searchRef = useRef(null)
   const [miss, setMiss] = useState(null) // מסנן "חסר מידע"
   const [sel, setSel] = useState(() => new Set())
@@ -454,7 +455,7 @@ export function Inventory({ user }) {
       })
       return true
     },
-    !edit && !scanMode && !invoice && !importing && !dups && !priceList && !promos && !bulk,
+    !edit && !scanMode && !invoice && !importing && !dups && !imgs && !priceList && !promos && !bulk,
     0,
   )
   const lowCount = products.filter((p) => p.active !== false && stockOf(p.id) <= (Number(p.minStock) || 0)).length
@@ -523,6 +524,9 @@ export function Inventory({ user }) {
           </button>
           <button className="btn" onClick={() => setLog(true)}>
             📜 יומן שינויים
+          </button>
+          <button className="btn" onClick={() => setImgs(true)}>
+            🖼 חפש תמונות
           </button>
           <button className="btn primary" onClick={() => setEdit({ active: true, minStock: 5, parStock: 20 })}>
             + מוצר
@@ -667,6 +671,7 @@ export function Inventory({ user }) {
       {edit && <ProductEditor p={edit} user={user} onClose={() => setEdit(null)} />}
       {dups && <DupTool user={user} onClose={() => setDups(false)} />}
       {log && <AuditLog onClose={() => setLog(false)} />}
+      {imgs && <ImageFetch onClose={() => setImgs(false)} />}
       {recv && <ReceiveModal p={recv} user={user} onClose={() => setRecv(null)} />}
       {invoice && <InvoiceIntake user={user} onClose={() => setInvoice(false)} />}
       {priceList && <PriceList onClose={() => setPriceList(false)} />}

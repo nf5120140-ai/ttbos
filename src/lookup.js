@@ -6,6 +6,7 @@
 // nameStatus של מוצר: 'ok' = אושר / הוזן ידנית · 'web' = מהרשת, לא אושר · 'temp' = שם זמני (חסר שם)
 // ============================================================
 import { list, get, save } from './db.js'
+import { resizeImage } from './ui.jsx'
 
 const KEY = 'tt_bc_cache'
 const NOT_FOUND_TTL = 14 * 864e5
@@ -57,7 +58,7 @@ export async function lookupBarcode(code) {
       const ctl = new AbortController()
       const t = setTimeout(() => ctl.abort(), 7000)
       const r = await fetch(
-        `https://world.openfoodfacts.org/api/v2/product/${code}?fields=product_name,product_name_he,generic_name,brands,quantity,image_front_small_url,image_small_url`,
+        `https://world.openfoodfacts.org/api/v2/product/${code}?fields=product_name,product_name_he,generic_name,brands,quantity,image_front_small_url,image_small_url,image_front_url,image_url`,
         { signal: ctl.signal }
       )
       clearTimeout(t)
@@ -65,8 +66,11 @@ export async function lookupBarcode(code) {
       else if (!r.ok) res = { status: 'error', http: r.status }
       else {
         const j = await r.json()
-        const name = j?.status === 1 && j.product ? format(j.product) : ''
-        res = name ? { status: 'found', name, image: j.product.image_front_small_url || j.product.image_small_url || '' } : { status: 'notfound' }
+        const pr = j?.status === 1 && j.product ? j.product : null
+        const name = pr ? format(pr) : ''
+        const image = pr ? pr.image_front_small_url || pr.image_small_url || pr.image_front_url || pr.image_url || '' : ''
+        // יש תמונה בלי שם — מחזירים את התמונה (status נשאר notfound כי אין שם)
+        res = name ? { status: 'found', name, image } : { status: 'notfound', ...(image ? { image } : {}) }
       }
     } catch {
       res = { status: 'error' }
@@ -108,4 +112,64 @@ export async function retryTempNames() {
 
 export function approveName(p) {
   save('product', { ...p, nameStatus: 'ok', ...(p.imgStatus === 'web' ? { imgStatus: 'ok' } : {}) })
+}
+
+// ---------- חיפוש תמונות לכל המוצרים בלי תמונה ----------
+// הורדה ושמירה כתמונה קטנה בתוך המוצר (עובד גם בלי אינטרנט). אם האתר חוסם הורדה — שומרים קישור.
+async function toSmallImage(url) {
+  try {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error()
+    const blob = await r.blob()
+    return await resizeImage(blob, 220)
+  } catch {
+    return url
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const codesOf = (p) => [p.barcode, ...(p.barcodes || [])].map((c) => String(c || '').trim()).filter((c) => /^\d{6,14}$/.test(c))
+
+export const productsWithoutImage = () => list('product').filter((p) => !p.img && p.active !== false && codesOf(p).length)
+
+/** onProgress({done, total, found, current}); מחזיר {done,total,found,stopped} */
+export async function fetchMissingImages(onProgress, shouldStop = () => false) {
+  const todo = productsWithoutImage()
+  const st = { done: 0, total: todo.length, found: 0, stopped: false }
+  for (const p of todo) {
+    if (shouldStop()) {
+      st.stopped = true
+      break
+    }
+    onProgress?.({ ...st, current: p.name })
+    for (const code of codesOf(p)) {
+      const cached = readCache()[code]
+      let r = await lookupBarcode(code)
+      if (r.status === 'error' && r.http === 429) {
+        // עומס — מחכים חצי דקה ומנסים פעם אחת
+        await sleep(30e3)
+        const all = readCache()
+        delete all[code]
+        writeCache(all)
+        r = await lookupBarcode(code)
+        if (r.status === 'error') {
+          st.stopped = true
+          onProgress?.({ ...st })
+          return st
+        }
+      }
+      if (!cached) await sleep(400) // לא להעמיס על השרת החינמי
+      if (r.image) {
+        const img = await toSmallImage(r.image)
+        const fresh = get('product', p.id)
+        if (fresh && !fresh.img) {
+          save('product', { ...fresh, img, imgStatus: 'web' })
+          st.found++
+        }
+        break
+      }
+    }
+    st.done++
+    onProgress?.({ ...st })
+  }
+  return st
 }
