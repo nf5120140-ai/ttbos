@@ -2048,3 +2048,15 @@ tr.dim td { opacity: .5; }
   flex: 0 0 auto;
   margin: 0;
 }
+.brand .store-name {
+  font-size: 0.8em;
+  font-weight: 500;
+  opacity: 0.8;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

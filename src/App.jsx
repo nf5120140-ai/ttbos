@@ -12,6 +12,7 @@ import CustomerDisplay from './CustomerDisplay.jsx'
 import { IS_DISPLAY, regId } from './display.js'
 import { installGlobalScanner } from './scan.js'
 import { SimilarHost } from './BarcodeMatch.jsx'
+import { DataReset } from './DataReset.jsx'
 installGlobalScanner()
 import { listMembers, addMember, removeMember } from './members.js'
 import { vfdCfg, setVfdCfg, vfdPick, vfdTest, vfdSupported } from './vfd.js'
@@ -125,6 +126,11 @@ function KioskApp() {
         <div className="brand">
           <span className="logo">ת</span>
           <span>תתבוס</span>
+          {sync.store?.name && (
+            <span className="store-name" title="החנות שהמכשיר מחובר אליה">
+              {sync.store.name}
+            </span>
+          )}
           {isKioskDevice && <span className="kiosk-badge" title="מחשב קופה נעולה">🔒</span>}
         </div>
         <nav>
@@ -517,6 +523,11 @@ function Settings({ user, sync }) {
       <div className="two-col">
         <div className="card">
           <h3>המכשיר הזה</h3>
+          {sync.store?.name && (
+            <p>
+              מחובר לחנות: <b>{sync.store.name}</b>
+            </p>
+          )}
           <Field label="שם המכשיר (מופיע בדוחות ובספירת קופה)" hint={isMgr ? '' : 'רק מנהל יכול לשנות את שם המכשיר'}>
             {isMgr ? (
               <div className="row gap-s">
@@ -626,6 +637,8 @@ function Settings({ user, sync }) {
       </div>
 
       {isMgr && <KioskSettings />}
+
+      {isMgr && <DataReset storeName={sync.store?.name} />}
 
       {isMgr && <GeneralSettings />}
       {sync.store?.is_super && <StoresAdmin />}
