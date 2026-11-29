@@ -796,6 +796,7 @@ function UserEditor({ u, me, onClose }) {
         <>
           <Toggle checked={f.perms.void} onChange={setPerm('void')} label="מותר לבטל / למחוק מכירות" />
           <Toggle checked={f.perms.topup} onChange={setPerm('topup')} label="מותר לטעון ארנקים" />
+          <Toggle checked={!!f.perms.customers} onChange={setPerm('customers')} label="מותר להוסיף / לערוך ארנקים (בחורים)" />
           <Toggle checked={f.perms.terminal !== false} onChange={setPerm('terminal')} label="מותר לרשום אשראי במסופון" />
           <Toggle checked={f.perms.drawer !== false} onChange={setPerm('drawer')} label="מותר לפתוח מגירה בלי מכירה (נרשם בדוחות)" />
           <Toggle checked={f.perms.reports} onChange={setPerm('reports')} label="רואה דוחות" />

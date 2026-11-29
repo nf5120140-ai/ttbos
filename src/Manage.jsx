@@ -65,9 +65,11 @@ export function Customers({ user }) {
           <button className="btn" onClick={exportCsv}>
             ⬇ אקסל
           </button>
-          <button className="btn primary" onClick={() => setEdit({ active: true })}>
-            + בחור חדש
-          </button>
+          {can(user, 'customers') && (
+            <button className="btn primary" onClick={() => setEdit({ active: true })}>
+              + בחור חדש
+            </button>
+          )}
         </div>
       </div>
       <div className="toolbar">
@@ -101,7 +103,7 @@ export function Customers({ user }) {
                 <button className="btn small grow" onClick={() => setHist(c)}>
                   היסטוריה
                 </button>
-                {user.role === 'manager' && (
+                {can(user, 'customers') && (
                   <button className="btn small" onClick={() => setEdit(c)}>
                     ✎
                   </button>
