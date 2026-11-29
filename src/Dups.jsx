@@ -101,7 +101,7 @@ const ACTIONS = {
 
 export function AuditLog({ onClose }) {
   const v = useVersion()
-  const members = new Map(list('user').map((m) => [m.id, m.name]))
+  const members = new Map(list('user', true).map((m) => [m.id, m.name]))
   const rows = useMemo(() => list('audit').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 500), [v])
   return (
     <Modal title="📜 יומן שינויים" onClose={onClose} wide>
