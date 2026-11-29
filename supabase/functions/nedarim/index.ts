@@ -124,7 +124,8 @@ async function createNedarimTx(ctx: Ctx, p: Record<string, any>, payer: { name?:
     City: st.test ? 'בדיקה' : '',
     Zeout: st.test ? '890108558' : '',
     Mail: st.test ? clean(st.g.email || 'test@example.com', 50) : '',
-    Groupe: clean(st.title, 100),
+    // קטגוריה בנדרים: לפי סוג התשלום (הגדרות ← תשלום באשראי), ברירת מחדל — שם המזנון
+    Groupe: clean((p.purpose === 'topup' ? st.s.groupeTopup : st.s.groupeSale) || st.title, 100),
     Comment: clean(`tt:${p.id} ${p.purpose === 'topup' ? 'טעינת ארנק' : 'מזנון'}${p.comment ? ' ' + p.comment : ''}`, 300).replace(/https?:|www\./gi, ''),
     Param2: p.id,
     CallBack: cb,

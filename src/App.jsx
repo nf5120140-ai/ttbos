@@ -836,7 +836,8 @@ function NedarimSettings({ mode }) {
     if (mosad && mosad.length !== 7) return toast('מספר מוסד צריך להיות 7 ספרות', 'err')
     if (f.apiValid && /^npk_/i.test(f.apiValid)) return toast('זה המפתח הסודי (ApiPassword)! צריך את "טקסט האימות" ApiValid', 'err')
     if (f.testMode && !getSetting('general').email) return toast('במצב בדיקה נדרים מחייבים מייל — מלא מייל ב"פרטי המזנון" ושמור', 'err')
-    setSetting('nedarim', { ...f, mosad, apiValid: String(f.apiValid || '').trim(), minTopup: Number(f.minTopup) || 0 })
+    const surchargePct = Math.max(0, Math.min(20, Number(f.surchargePct) || 0))
+    setSetting('nedarim', { ...f, mosad, apiValid: String(f.apiValid || '').trim(), minTopup: Number(f.minTopup) || 0, surchargePct, groupeSale: String(f.groupeSale || '').trim(), groupeTopup: String(f.groupeTopup || '').trim() })
     toast('נשמר')
   }
   return (
@@ -863,7 +864,17 @@ function NedarimSettings({ mode }) {
             <Field label="שם שיופיע בדף ההורים">
               <input value={f.title || ''} onChange={set('title')} />
             </Field>
+            <Field label="קטגוריה בנדרים — מכירות בקופה" hint="בדיוק כמו שם הקטגוריה שפתחת בנדרים. ריק = השם שלמעלה">
+              <input value={f.groupeSale || ''} onChange={set('groupeSale')} placeholder="למשל: מכירת מוצרי חנוכה" />
+            </Field>
+            <Field label="קטגוריה בנדרים — טעינת ארנק" hint="ריק = השם שלמעלה">
+              <input value={f.groupeTopup || ''} onChange={set('groupeTopup')} />
+            </Field>
+            <Field label="תוספת על קנייה באשראי %" hint="אחוז מסך הקנייה. 0 = בלי תוספת">
+              <input type="number" inputMode="decimal" min="0" max="20" step="0.1" value={f.surchargePct ?? ''} onChange={set('surchargePct')} placeholder="0" />
+            </Field>
           </div>
+          {Number(f.surchargePct) > 0 && <Toggle checked={!!f.surchargeTerminal} onChange={set('surchargeTerminal')} label="להוסיף את התוספת גם בתשלום במסופון" />}
           <Toggle checked={!!f.testMode} onChange={set('testMode')} label="🧪 מצב בדיקה (מוסד הבדיקות של נדרים — לא מחייב באמת)" />
           {f.testMode && (
             <p className="test-note small">

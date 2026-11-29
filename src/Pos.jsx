@@ -3,7 +3,7 @@ import { publishDisplay, listenHello } from './display.js'
 import { openDrawer, openDrawerManual, drawerCfg } from './drawer.js'
 import { useScanTarget } from './scan.js'
 import { askSimilar } from './BarcodeMatch.jsx'
-import { list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2 } from './db.js'
+import { list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
 import { CreditModal, TerminalModal, creditStatus, paymentLabel } from './Credit.jsx'
 import { VerifyStaffModal, staffMethodLabel } from './Staff.jsx'
 import { priceCart, unitPromoFor, bundlesFor, staffUnit, livePromos, promoLabel } from './pricing.js'
@@ -145,6 +145,10 @@ export default function Pos({ user }) {
   const lines = priced.lines.map((l) => ({ ...l, price: l.unit }))
   const discountPct = priced.customerPct
   const total = priced.total
+  // תוספת על תשלום באשראי (מההגדרות)
+  const totalFor = (payment) => round2(total + surchargeOf(total, creditSurchargePct(payment)))
+  const creditPct = creditSurchargePct('credit')
+  const terminalPct = creditSurchargePct('terminal')
   const saving = round2(priced.regularTotal - total)
   const itemsCount = lines.reduce((s, l) => s + l.qty, 0)
   const balance = customer ? balanceOf(customer.id) : 0
@@ -464,12 +468,12 @@ export default function Pos({ user }) {
           <div className="pay-btns small-pay">
             {can(user, 'terminal') && (
               <button className="btn" disabled={!lines.length} onClick={() => setTerminalOpen(true)}>
-                📟 אשראי במסופון
+                📟 אשראי במסופון{terminalPct > 0 && lines.length ? ` · ${money(totalFor('terminal'))}` : ''}
               </button>
             )}
             {credit.ok && (
               <button className="btn" disabled={!lines.length} onClick={() => setCreditOpen(true)}>
-                💳 אשראי אונליין
+                💳 אשראי אונליין{creditPct > 0 && lines.length ? ` · ${money(totalFor('credit'))}` : ''}
               </button>
             )}
           </div>
@@ -519,8 +523,8 @@ export default function Pos({ user }) {
       {recent && <RecentSales user={user} onClose={() => setRecent(false)} />}
       {creditOpen && (
         <CreditModal
-          title="תשלום באשראי"
-          amount={total}
+          title={creditPct > 0 ? `תשלום באשראי (כולל תוספת ${creditPct}%: ${money(totalFor('credit') - total)})` : 'תשלום באשראי'}
+          amount={totalFor('credit')}
           purpose="sale"
           customerId={customer?.id}
           user={user}
@@ -545,7 +549,7 @@ export default function Pos({ user }) {
           onCancel={() => setVerifyFor(null)}
         />
       )}
-      {terminalOpen && <TerminalModal amount={total} defaultPhone={customer?.phone || ''} onConfirm={payTerminal} onClose={() => setTerminalOpen(false)} />}
+      {terminalOpen && <TerminalModal amount={totalFor('terminal')} defaultPhone={customer?.phone || ''} onConfirm={payTerminal} onClose={() => setTerminalOpen(false)} />}
     </div>
   )
 }
@@ -690,6 +694,7 @@ function RecentSales({ user, onClose }) {
                 <td>
                   <b>{money(s.total)}</b>
                   {s.discount > 0 && <small className="muted"> (הנחה {money(s.discount)})</small>}
+                  {s.surcharge > 0 && <small className="muted"> (תוספת אשראי {money(s.surcharge)})</small>}
                 </td>
                 <td>{users.get(s.sellerId) || '—'}</td>
                 <td>

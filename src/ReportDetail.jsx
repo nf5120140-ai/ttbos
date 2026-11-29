@@ -338,6 +338,12 @@ function SaleDetail({ s, users, onClose }) {
             <span>−{money(d.amount)}</span>
           </div>
         ))}
+        {s.surcharge > 0 && (
+          <div className="row space">
+            <span>תוספת אשראי {s.surchargePct}%</span>
+            <span>+{money(s.surcharge)}</span>
+          </div>
+        )}
         {s.discountPct > 0 && (
           <div className="row space small">
             <span>הנחה {s.discountPct}%</span>
