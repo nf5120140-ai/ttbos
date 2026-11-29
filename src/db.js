@@ -307,13 +307,27 @@ export function unitPrice(product, staff) {
 }
 
 /** בונה את כל הרשומות של מכירה (בלי לשמור). items: [{productId, name, qty, price, cost}] */
+/** תוספת אשראי: אחוז מההגדרות לפי אמצעי התשלום (0 = אין) */
+export function creditSurchargePct(payment) {
+  const n = getSetting('nedarim') || {}
+  const pct = Number(n.surchargePct) || 0
+  if (pct <= 0) return 0
+  if (payment === 'credit') return pct
+  if (payment === 'terminal' && n.surchargeTerminal) return pct
+  return 0
+}
+export const surchargeOf = (total, pct) => round2((Number(total) * (Number(pct) || 0)) / 100)
+
 export function buildSale({ items, customerId, payment, discountPct, sellerId, staff, received, extra = {}, promoDiscounts = [] }) {
   const subtotal = round2(items.reduce((s, i) => s + i.qty * i.price, 0))
   const promoTotal = round2(promoDiscounts.reduce((s, d) => s + Number(d.amount || 0), 0))
   const afterPromo = round2(subtotal - promoTotal)
   const pctDiscount = round2((afterPromo * (Number(discountPct) || 0)) / 100)
   const discount = round2(promoTotal + pctDiscount)
-  const total = round2(subtotal - discount)
+  const base = round2(subtotal - discount)
+  const surchargePct = creditSurchargePct(payment)
+  const surcharge = surchargeOf(base, surchargePct)
+  const total = round2(base + surcharge)
   const saleId = uid()
   const now = nowIso()
   const ops = [
@@ -326,6 +340,7 @@ export function buildSale({ items, customerId, payment, discountPct, sellerId, s
         discountPct: Number(discountPct) || 0,
         discount,
         promoDiscounts,
+        ...(surcharge ? { surchargePct, surcharge } : {}),
         total,
         payment,
         customerId: customerId || null,
