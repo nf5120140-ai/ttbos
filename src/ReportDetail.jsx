@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { get, getAny, round2 } from './db.js'
 import { money, fmtDT, downloadFile, toCsv, Modal, Empty } from './ui.jsx'
 
-const PAY = { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי במסופון' }
+const PAY = { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי במסופון', yeshiva: 'חשבון הישיבה' }
 const payName = (s) => PAY[s.payment] || s.payment
 const itemKey = (i) => (i.general ? 'general' : i.productId)
 const itemCat = (i) => (i.general ? 'פריט כללי' : i.category || getAny('product', i.productId)?.category || 'אחר')

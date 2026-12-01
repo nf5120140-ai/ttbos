@@ -171,6 +171,12 @@ tr.voided td:last-child {
   font-size: 14px;
   font-weight: 600;
 }
+.pill.neg {
+  background: #ffe8e8;
+  border-color: #f0b4b4;
+  color: #b42318;
+  cursor: pointer;
+}
 .pill.warn {
   background: #fff3d6;
   border-color: #f3d48b;

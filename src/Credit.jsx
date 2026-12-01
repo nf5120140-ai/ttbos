@@ -336,6 +336,6 @@ export function ParentTopup({ customerId }) {
 }
 
 export function paymentLabel(p) {
-  return { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי (מסופון)' }[p] || p
+  return { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי (מסופון)', yeshiva: 'על חשבון הישיבה' }[p] || p
 }
 export { fmtTime }
