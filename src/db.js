@@ -379,6 +379,41 @@ export function walletCanPay(c, amount) {
   return { ok: false, why: `חריגה ממסגרת המינוס (${lim} ₪). יתרה: ${bal.toFixed(2)} ₪` }
 }
 
+// ---------- פחת ולקיחה ללא תשלום ----------
+export const WASTE_REASONS = ['נפל מהמדף', 'התפוצץ', 'עבר תאריך', 'אחר']
+export function wasteReasons() {
+  const r = getSetting('waste').reasons
+  return Array.isArray(r) && r.length ? r : WASTE_REASONS
+}
+function stockOut(kindReason, { productId, qty, note, userId, ...extra }) {
+  const p = get('product', productId)
+  const n = Number(qty)
+  const unitCost = Number(p?.cost) || 0
+  return save('stock', {
+    productId,
+    qty: -n,
+    reason: kindReason,
+    userId,
+    note: String(note || '').trim(),
+    productName: p?.name || '',
+    barcode: p?.barcode || '',
+    unitCost,
+    totalCost: round2(unitCost * n),
+    stockBefore: stockOf(productId),
+    deviceName: deviceName(),
+    ...extra,
+  })
+}
+/** דיווח פחת — עלות היחידה נשמרת ברגע הדיווח */
+export function reportWaste({ productId, qty, wasteReason, note, userId, ref = null }) {
+  return stockOut('waste', { productId, qty, note, userId, wasteReason, ...(ref ? { ref } : {}) })
+}
+/** לקיחה ללא תשלום ע"י עובד — רק עם אישור מנהל */
+export function freeTake({ productId, qty, takenBy, note, userId, approvedBy, approveMethod }) {
+  if (!approvedBy) throw new Error('חסר אישור מנהל')
+  return stockOut('free', { productId, qty, note, userId, takenBy, approvedBy, approveMethod })
+}
+
 // ---------- חשבון הישיבה ----------
 export const YESHIVA_CATS = ['סיום', 'שבת', 'צוות משרד', 'אחר']
 export function yeshivaCats() {
