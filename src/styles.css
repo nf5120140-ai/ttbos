@@ -2159,3 +2159,33 @@ nav button { position: relative; }
 
 .settings-tabs { margin-bottom: 12px; }
 .settings-tabs button { font-size: 15px; padding: 8px 14px; }
+
+/* תיקוני כותרת בנייד */
+.acting-bar { padding: 3px 10px; gap: 8px; font-size: 13px; flex-wrap: nowrap; }
+.acting-bar .acting-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acting-bar .btn.small { padding: 3px 10px; font-size: 12px; flex-shrink: 0; }
+.top .top-end { flex-shrink: 0; gap: 6px; }
+.top nav.top-nav { min-width: 0; }
+.top nav.top-nav button { flex-shrink: 0; }
+.top .brand { min-width: 0; flex-shrink: 1; }
+.user-chip .uc-name { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+/* אריח מוצר: שם עד 2 שורות, המחיר תמיד נראה */
+.grid { grid-auto-rows: min-content; }
+.tile { flex-shrink: 0; min-width: 0; }
+.tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+@media (max-width: 780px) {
+  .top { padding: 4px 6px; gap: 4px; min-height: 46px; }
+  .menu-btn { font-size: 22px; padding: 4px 6px; }
+  .user-chip .uc-name { display: none; }
+  .user-chip { padding: 6px 8px; font-size: 14px; }
+  .top .brand .store-name { max-width: 34vw; font-size: 11px; }
+  .top nav.top-nav { gap: 4px; flex: 0 0 auto; margin-inline-start: auto; }
+  .top nav.top-nav button { font-size: 18px; padding: 5px 9px; border-radius: 9px; }
+  .top nav.top-nav .msg-btn:not(.on) { background: var(--navy-2); color: #fff; }
+  .nav-badge { top: -4px; inset-inline-start: -4px; }
+  .tile-name { font-size: 14px; }
+}
+@media (max-width: 380px) {
+  .top .logo { display: none; }
+  .top .brand .store-name { max-width: 28vw; }
+}

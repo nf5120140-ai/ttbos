@@ -212,8 +212,8 @@ function KioskApp() {
         </nav>
         <div className="top-end">
           <SyncBadge s={sync} />
-          <button className="user-chip" onClick={() => setUser(null)} title="החלף מוכר / נעל">
-            👤 {fresh.name} 🔒
+          <button className="user-chip" onClick={() => setUser(null)} title={'מחובר: ' + fresh.name + ' — לחיצה להחלפת מוכר / נעילה'}>
+            👤 <span className="uc-name">{fresh.name}</span> 🔒
           </button>
         </div>
       </header>
@@ -251,9 +251,11 @@ function KioskApp() {
       {kiosk.alerts.length > 0 && <KioskAlertBar alerts={kiosk.alerts} onOpen={() => setTab('settings')} />}
       {sync.store?.acting && (
         <div className="acting-bar">
-          🛠 אתה בתוך החנות <b>{sync.store.name}</b> כמנהל מערכת
+          <span className="acting-t">
+            🛠 מנהל מערכת בתוך: <b>{sync.store.name}</b>
+          </span>
           <button className="btn small" onClick={() => enterStore(null)}>
-            יציאה לרשימת החנויות
+            יציאה
           </button>
         </div>
       )}
