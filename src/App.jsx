@@ -20,6 +20,7 @@ import { drawerCfg, setDrawerCfg, drawerPick, openDrawer, drawerSupported, scanD
 import { Customers, Inventory, Orders } from './Manage.jsx'
 import { Reports, CashCount } from './Reports.jsx'
 import { Yeshiva } from './Yeshiva.jsx'
+import { Suppliers, useOverdueCount } from './Suppliers.jsx'
 import { installEnterNav } from './enterNav.js'
 installEnterNav()
 
@@ -45,6 +46,7 @@ function KioskApp() {
   useVersion()
   const kiosk = useKioskAlerts(ready && user?.role === 'manager')
   const [exitAsk, setExitAsk] = useState(false)
+  const overdue = useOverdueCount()
   // קופה נעולה: Ctrl+Shift+Q → יציאה באישור מנהל
   useEffect(() => {
     if (!isKioskDevice) return
@@ -148,6 +150,7 @@ function KioskApp() {
     ['customers', '👛', 'ארנקים', true],
     ['inventory', '📦', 'מלאי', fresh.role === 'manager'],
     ['orders', '🚚', 'הזמנות', fresh.role === 'manager'],
+    ['suppliers', '💼', 'ספקים' + (overdue ? ` ⚠${overdue}` : ''), fresh.role === 'manager'],
     ['yeshiva', '🏫', 'ישיבה', fresh.role === 'manager'],
     ['reports', '📊', 'דוחות', can(fresh, 'reports')],
     ['count', '💰', 'ספירה', true],
@@ -196,6 +199,7 @@ function KioskApp() {
         {tab === 'customers' && <Customers user={fresh} />}
         {tab === 'inventory' && <Inventory user={fresh} />}
         {tab === 'orders' && <Orders user={fresh} />}
+        {tab === 'suppliers' && <Suppliers user={fresh} onOpenYeshiva={() => setTab('yeshiva')} />}
         {tab === 'yeshiva' && <Yeshiva user={fresh} />}
         {tab === 'reports' && <Reports user={fresh} />}
         {tab === 'count' && <CashCount user={fresh} />}

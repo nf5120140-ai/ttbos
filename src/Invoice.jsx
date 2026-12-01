@@ -3,7 +3,7 @@
 // מצלמים או מעלים → המערכת קוראת (Claude דרך שרת) → מסך אישור → מלאי מתעדכן
 // ============================================================
 import { useRef, useState } from 'react'
-import { DEMO, list, get, save, receiveStock, uid, round2, productCodes, sameCode, gtinValid, similarProducts, fixBarcode, audit } from './db.js'
+import { addBill, DEMO, list, get, save, receiveStock, uid, round2, productCodes, sameCode, gtinValid, similarProducts, fixBarcode, audit } from './db.js'
 import { useScanTarget } from './scan.js'
 import { cloudConfigured, callAuthFn } from './sync.js'
 import { Modal, Field, money, toast, ProductThumb } from './ui.jsx'
@@ -304,6 +304,8 @@ function InvoiceReview({ doc, user, onClose, onBack }) {
       lines: applied,
       userId: user.id,
     })
+    if (sid && !list('bill').some((b) => b.invoiceId === invId))
+      addBill({ supplierId: sid, number: docNumber, date: doc.docDate || undefined, amount: doc.total ?? sum, invoiceId: invId, note: 'נוצר מקליטת חשבונית', userId: user.id })
     if (orderId) {
       const o = get('order', orderId)
       if (o) save('order', { ...o, status: 'received', receivedAt: new Date().toISOString(), invoiceId: invId })

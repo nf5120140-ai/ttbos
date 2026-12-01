@@ -1198,6 +1198,9 @@ function SupplierEditor({ s, onClose }) {
       <Field label="מייל להזמנות">
         <input value={f.email || ''} onChange={set('email')} type="email" dir="ltr" />
       </Field>
+      <Field label="ימי אשראי לתשלום" hint="כמה ימים אחרי תאריך החשבונית צריך לשלם (ברירת מחדל 30)">
+        <input type="number" min="0" value={f.payDays ?? ''} placeholder="30" onChange={set('payDays')} />
+      </Field>
       <Field label="הערות (ימי אספקה וכו׳)">
         <input value={f.notes || ''} onChange={set('notes')} />
       </Field>
@@ -1206,7 +1209,7 @@ function SupplierEditor({ s, onClose }) {
           className="btn primary grow"
           onClick={() => {
             if (!f.name?.trim()) return toast('חסר שם', 'err')
-            save('supplier', f)
+            save('supplier', { ...f, ...(f.payDays !== '' && f.payDays != null ? { payDays: Number(f.payDays) || 0 } : {}) })
             onClose()
           }}
         >

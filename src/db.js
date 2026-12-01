@@ -5,7 +5,7 @@
 // שעובדים בלי אינטרנט במקביל לא דורסים זה את זה.
 // ============================================================
 
-export const KINDS = ['product', 'customer', 'user', 'supplier', 'sale', 'wallet', 'stock', 'count', 'order', 'payment', 'setting', 'invoice', 'promo', 'device', 'kevent', 'audit', 'yledger']
+export const KINDS = ['product', 'customer', 'user', 'supplier', 'sale', 'wallet', 'stock', 'count', 'order', 'payment', 'setting', 'invoice', 'promo', 'device', 'kevent', 'audit', 'yledger', 'bill', 'billpay']
 
 // מצב הדגמה: ttbos.vercel.app/?demo — נתוני דוגמה, בלי שרת, במסד נפרד שלא נוגע בנתונים האמיתיים
 export const DEMO = (() => {
@@ -412,6 +412,70 @@ export function reportWaste({ productId, qty, wasteReason, note, userId, ref = n
 export function freeTake({ productId, qty, takenBy, note, userId, approvedBy, approveMethod }) {
   if (!approvedBy) throw new Error('חסר אישור מנהל')
   return stockOut('free', { productId, qty, note, userId, takenBy, approvedBy, approveMethod })
+}
+
+// ---------- חשבונות ספקים ----------
+const todayIso = () => {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+export function addDays(iso, n) {
+  const d = new Date((iso || todayIso()) + 'T12:00:00')
+  d.setDate(d.getDate() + (Number(n) || 0))
+  return d.toISOString().slice(0, 10)
+}
+/** חשבונית / תעודה לתשלום לספק */
+export function addBill({ supplierId, number = '', date, amount, dueDate, note = '', invoiceId = null, userId }) {
+  const sup = get('supplier', supplierId)
+  const d = date || todayIso()
+  return save('bill', {
+    supplierId,
+    supplierName: sup?.name || '',
+    number: String(number || '').trim(),
+    date: d,
+    amount: round2(amount),
+    dueDate: dueDate || addDays(d, sup?.payDays ?? 30),
+    note,
+    invoiceId,
+    userId,
+  })
+}
+/** כמה שולם על חשבונית (בלי תשלומים שבוטלו) */
+export function billPaid(billId) {
+  let t = 0
+  for (const p of data.billpay.values()) if (!p.deleted && !p.voided && p.billId === billId) t += Number(p.amount) || 0
+  return round2(t)
+}
+export function billStatus(b) {
+  const paid = billPaid(b.id)
+  const left = round2(b.amount - paid)
+  const st = b.voided ? 'void' : left <= 0 ? 'paid' : paid > 0 ? 'partial' : 'open'
+  const overdue = (st === 'open' || st === 'partial') && b.dueDate && b.dueDate < todayIso()
+  return { paid, left: Math.max(0, left), st, overdue }
+}
+/** תשלום לספק. payer: shop | yeshiva. כשהישיבה שילמה — נרשם גם בחשבון מול הישיבה */
+export function payBill({ bill, amount, date, method = '', ref = '', note = '', payer = 'shop', userId }) {
+  const id = uid()
+  const ops = [
+    ['billpay', { id, billId: bill.id, supplierId: bill.supplierId, amount: round2(amount), date: date || todayIso(), method, ref, note, payer, userId, deviceName: deviceName() }],
+  ]
+  if (payer === 'yeshiva')
+    ops.push(['yledger', { type: 'supplier_paid', amount: round2(amount), date: date || todayIso(), supplier: bill.supplierName || get('supplier', bill.supplierId)?.name || '', ref: [bill.number, ref].filter(Boolean).join(' · '), note: note || 'תשלום חשבונית ספק', billPayId: id, userId, deviceName: deviceName() }])
+  saveMany(ops)
+  return id
+}
+export function voidBillPay(p, userId, reason) {
+  if (p.voided) return
+  const v = { by: userId, at: nowIso(), reason }
+  const ops = [['billpay', { ...p, voided: v }]]
+  for (const e of data.yledger.values()) if (e.billPayId === p.id && !e.voided) ops.push(['yledger', { ...e, voided: v }])
+  saveMany(ops)
+  audit('billpay_void', { payId: p.id, billId: p.billId, amount: p.amount, reason }, userId)
+}
+export function voidBill(b, userId, reason) {
+  if (b.voided) return
+  save('bill', { ...b, voided: { by: userId, at: nowIso(), reason } })
+  audit('bill_void', { billId: b.id, supplierId: b.supplierId, amount: b.amount, number: b.number, reason }, userId)
 }
 
 // ---------- חשבון הישיבה ----------
