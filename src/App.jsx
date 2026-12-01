@@ -21,6 +21,7 @@ import { Customers, Inventory, Orders } from './Manage.jsx'
 import { Reports, CashCount } from './Reports.jsx'
 import { Yeshiva } from './Yeshiva.jsx'
 import { Suppliers, useOverdueCount } from './Suppliers.jsx'
+import { Messages, useUnread, useIncomingToast } from './Messages.jsx'
 import { installEnterNav } from './enterNav.js'
 installEnterNav()
 
@@ -47,6 +48,9 @@ function KioskApp() {
   const kiosk = useKioskAlerts(ready && user?.role === 'manager')
   const [exitAsk, setExitAsk] = useState(false)
   const overdue = useOverdueCount()
+  const unread = useUnread(user)
+  useIncomingToast(user, unread)
+  const [lastScreen, setLastScreen] = useState('קופה')
   // קופה נעולה: Ctrl+Shift+Q → יציאה באישור מנהל
   useEffect(() => {
     if (!isKioskDevice) return
@@ -155,6 +159,7 @@ function KioskApp() {
     ['reports', '📊', 'דוחות', can(fresh, 'reports')],
     ['count', '💰', 'ספירה', true],
     ['settings', '⚙️', 'הגדרות', true],
+    ['messages', '💬', 'הודעות', true],
   ].filter((t) => t[3])
 
   return (
@@ -172,9 +177,17 @@ function KioskApp() {
         </div>
         <nav>
           {tabs.map(([k, i, l]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            <button
+              key={k}
+              className={tab === k ? 'on' : ''}
+              onClick={() => {
+                if (k === 'messages' && tab !== 'messages') setLastScreen(tabs.find((x) => x[0] === tab)?.[2]?.replace(/ ⚠\d+$/, '') || 'אחר')
+                setTab(k)
+              }}
+            >
               <span className="nav-i">{i}</span>
               <span className="nav-l">{l}</span>
+              {k === 'messages' && unread.n > 0 && <span className="nav-badge">{unread.n}</span>}
             </button>
           ))}
         </nav>
@@ -199,6 +212,7 @@ function KioskApp() {
         {tab === 'customers' && <Customers user={fresh} />}
         {tab === 'inventory' && <Inventory user={fresh} />}
         {tab === 'orders' && <Orders user={fresh} />}
+        {tab === 'messages' && <Messages user={fresh} lastScreen={lastScreen} />}
         {tab === 'suppliers' && <Suppliers user={fresh} onOpenYeshiva={() => setTab('yeshiva')} />}
         {tab === 'yeshiva' && <Yeshiva user={fresh} />}
         {tab === 'reports' && <Reports user={fresh} />}
