@@ -10,7 +10,7 @@ import { useScanTarget } from './scan.js'
 import { useVersion, toast, fmtDT, Modal, Field, Empty } from './ui.jsx'
 
 export const SCREENS = ['קופה', 'ארנקים', 'מלאי', 'הזמנות', 'ספקים', 'ישיבה', 'דוחות', 'ספירה', 'הגדרות', 'כניסה למערכת', 'אחר']
-const TOPICS = ['מוצר שלא קיים במערכת', 'שאלה למנהל', 'מלאי / מחיר', 'אחר']
+const TOPICS = ['שאלה על מוצר', 'מוצר שלא קיים במערכת', 'שאלה למנהל', 'מלאי / מחיר', 'אחר']
 const FAULT_ST = { new: 'חדש', progress: 'בטיפול', done: 'טופל' }
 
 const isMgr = (u) => u?.role === 'manager'
@@ -210,13 +210,13 @@ function ProductAttach({ value, onChange }) {
   )
 }
 
-function Compose({ kind, user, lastScreen, onClose, onSent }) {
+export function Compose({ kind, user, lastScreen, onClose, onSent, initialProduct = null, initialTopic = null }) {
   const fault = kind === 'fault'
-  const [topic, setTopic] = useState(fault ? '' : TOPICS[0])
+  const [topic, setTopic] = useState(fault ? '' : initialTopic || TOPICS[0])
   const [to, setTo] = useState('')
   const [screen, setScreen] = useState(lastScreen || 'קופה')
   const [text, setText] = useState('')
-  const [product, setProduct] = useState(null)
+  const [product, setProduct] = useState(initialProduct)
   const [img, setImg] = useState(null)
   const [busy, setBusy] = useState(false)
   const onPaste = useImagePaste(setImg)

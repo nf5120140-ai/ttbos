@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEMO, initDb, list, getSetting, setSetting, get, save, saveMany, remove, hashPin, ensureDefaultManager, deviceName, setDeviceName, wipeLocal, KINDS } from './db.js'
-import { startSync, syncNow, cloudConfigured, cloudLogin, cloudSignup, cloudResetPassword, cloudSetPassword, cloudLogout, setCloudConfig, nedarimFnUrl, sb, adminEnterStore, sendPasswordReset } from './sync.js'
+import { checkMember, startSync, syncNow, cloudConfigured, cloudLogin, cloudSignup, cloudResetPassword, cloudSetPassword, cloudLogout, setCloudConfig, nedarimFnUrl, sb, adminEnterStore, sendPasswordReset } from './sync.js'
 import { ParentTopup } from './Credit.jsx'
 import { useFingerprint, fpIdentify, fpEnroll } from './fp.js'
 import { downloadKioskZip } from './kioskFiles.js'
@@ -51,6 +51,13 @@ function KioskApp() {
   const unread = useUnread(user)
   useIncomingToast(user, unread)
   const [lastScreen, setLastScreen] = useState('קופה')
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    if (!menu) return
+    const h = (e) => e.key === 'Escape' && setMenu(false)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [menu])
   // קופה נעולה: Ctrl+Shift+Q → יציאה באישור מנהל
   useEffect(() => {
     if (!isKioskDevice) return
@@ -154,7 +161,7 @@ function KioskApp() {
     ['customers', '👛', 'ארנקים', true],
     ['inventory', '📦', 'מלאי', fresh.role === 'manager'],
     ['orders', '🚚', 'הזמנות', fresh.role === 'manager'],
-    ['suppliers', '💼', 'ספקים' + (overdue ? ` ⚠${overdue}` : ''), fresh.role === 'manager'],
+    ['suppliers', '💼', 'ספקים', fresh.role === 'manager'],
     ['yeshiva', '🏫', 'ישיבה', fresh.role === 'manager'],
     ['reports', '📊', 'דוחות', can(fresh, 'reports')],
     ['count', '💰', 'ספירה', true],
@@ -162,34 +169,46 @@ function KioskApp() {
     ['messages', '💬', 'הודעות', true],
   ].filter((t) => t[3])
 
+  const go = (k) => {
+    if (k === 'messages' && tab !== 'messages') setLastScreen(tabs.find((x) => x[0] === tab)?.[2] || 'אחר')
+    setTab(k)
+    setMenu(false)
+  }
+  const storeTitle = getSetting('general').title || sync.store?.name || ''
+  const badge = (k) => (k === 'messages' ? unread.n : k === 'suppliers' ? overdue : 0)
+  const cur = tabs.find((x) => x[0] === tab)
+
   return (
     <div className="app">
       <header className="top">
+        <button className="menu-btn" onClick={() => setMenu(true)} title="תפריט" aria-label="תפריט">
+          ☰
+          {tabs.some(([k]) => k !== 'messages' && badge(k) > 0) && <span className="dot" />}
+        </button>
         <div className="brand">
           <span className="logo">ת</span>
-          <span>תתבוס</span>
-          {sync.store?.name && (
-            <span className="store-name" title="החנות שהמכשיר מחובר אליה">
-              {sync.store.name}
+          <span className="brand-name">תתבוס</span>
+          {storeTitle && (
+            <span className="store-name" title="שם החנות — משנים בהגדרות ← פרטי המזנון">
+              {storeTitle}
             </span>
           )}
-          {isKioskDevice && <span className="kiosk-badge" title="מחשב קופה נעולה">🔒</span>}
         </div>
-        <nav>
-          {tabs.map(([k, i, l]) => (
-            <button
-              key={k}
-              className={tab === k ? 'on' : ''}
-              onClick={() => {
-                if (k === 'messages' && tab !== 'messages') setLastScreen(tabs.find((x) => x[0] === tab)?.[2]?.replace(/ ⚠\d+$/, '') || 'אחר')
-                setTab(k)
-              }}
-            >
-              <span className="nav-i">{i}</span>
-              <span className="nav-l">{l}</span>
-              {k === 'messages' && unread.n > 0 && <span className="nav-badge">{unread.n}</span>}
-            </button>
-          ))}
+        <nav className="top-nav">
+          <button className={tab === 'pos' ? 'on' : ''} onClick={() => go('pos')}>
+            <span className="nav-i">🛒</span>
+            <span className="nav-l">קופה</span>
+          </button>
+          <button className={'msg-btn' + (tab === 'messages' ? ' on' : '') + (unread.n ? ' has' : '')} onClick={() => go('messages')}>
+            <span className="nav-i">💬</span>
+            <span className="nav-l">הודעות</span>
+            {unread.n > 0 && <span className="nav-badge">{unread.n}</span>}
+          </button>
+          {cur && cur[0] !== 'pos' && cur[0] !== 'messages' && (
+            <span className="cur-tab">
+              {cur[1]} {cur[2]}
+            </span>
+          )}
         </nav>
         <div className="top-end">
           <SyncBadge s={sync} />
@@ -198,6 +217,37 @@ function KioskApp() {
           </button>
         </div>
       </header>
+      {menu && (
+        <div className="side-bg" onMouseDown={(e) => e.target === e.currentTarget && setMenu(false)}>
+          <aside className="side">
+            <div className="side-head">
+              <span className="logo">ת</span>
+              <div className="grow">
+                <b>תתבוס</b>
+                {storeTitle && <div className="small">{storeTitle}</div>}
+              </div>
+              <button className="icon-btn" onClick={() => setMenu(false)} aria-label="סגור">
+                ✕
+              </button>
+            </div>
+            <div className="side-list">
+              {tabs.map(([k, i, l]) => (
+                <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>
+                  <span className="nav-i">{i}</span>
+                  <span className="grow">{l}</span>
+                  {badge(k) > 0 && <span className="nav-badge static">{k === 'suppliers' ? '⚠' + badge(k) : badge(k)}</span>}
+                </button>
+              ))}
+            </div>
+            <div className="side-foot">
+              <SyncBadge s={sync} />
+              <button className="btn small" onClick={() => (setMenu(false), setUser(null))}>
+                👤 {fresh.name} — החלף / נעל 🔒
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
       {kiosk.alerts.length > 0 && <KioskAlertBar alerts={kiosk.alerts} onOpen={() => setTab('settings')} />}
       {sync.store?.acting && (
         <div className="acting-bar">
@@ -682,6 +732,7 @@ function Settings({ user, sync }) {
       </div>
 
       <div className="two-col">
+        {isMgr && <GeneralSettings />}
         <div className="card">
           <h3>המכשיר הזה</h3>
           {sync.store?.name && (
@@ -801,7 +852,6 @@ function Settings({ user, sync }) {
 
       {isMgr && <DataReset storeName={sync.store?.name} />}
 
-      {isMgr && <GeneralSettings />}
       {sync.store?.is_super && <StoresAdmin />}
       {isMgr && cloudConfigured && <MembersSettings />}
 
@@ -1087,7 +1137,7 @@ function GeneralSettings() {
   return (
     <div className="card">
       <h3>🏪 פרטי המזנון</h3>
-      <p className="muted small">מופיעים במחירון ובהזמנות לספקים (וואטסאפ / מייל).</p>
+      <p className="muted small">השם מופיע בראש המסך, במחירון ובהזמנות לספקים (וואטסאפ / מייל).</p>
       <div className="form-grid">
         <Field label="שם המזנון">
           <input value={f.title || ''} onChange={set('title')} />
@@ -1108,7 +1158,11 @@ function GeneralSettings() {
       <button
         className="btn primary"
         onClick={() => {
-          setSetting('general', { ...f, title: (f.title || '').trim() || 'מזנון' })
+          const title = (f.title || '').trim() || 'מזנון'
+          setSetting('general', { ...f, title })
+          // אותו שם גם ברשימת החנויות בשרת (מה שמופיע בכותרת ובכניסה)
+          if (sb && navigator.onLine)
+            sb.rpc('tt_set_store_name', { p_name: title }).then(({ error }) => (error ? console.warn(error) : checkMember()))
           toast('נשמר')
         }}
       >

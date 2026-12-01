@@ -7,6 +7,7 @@ import { saleNo, walletCanPay, yeshivaCats, list, get, getSetting, uid, similarP
 import { CreditModal, TerminalModal, creditStatus, paymentLabel } from './Credit.jsx'
 import { WasteModal, FreeTakeModal } from './Waste.jsx'
 import { ReturnsCenter, RET_TYPES } from './Returns.jsx'
+import { Compose } from './Messages.jsx'
 import { VerifyStaffModal, staffMethodLabel } from './Staff.jsx'
 import { priceCart, unitPromoFor, bundlesFor, staffUnit, livePromos, promoLabel } from './pricing.js'
 import {
@@ -95,6 +96,7 @@ export default function Pos({ user, self = null, onDone }) {
   const [customerId, setCustomerId] = useState(self?.customerId || null)
   const [yeshivaOpen, setYeshivaOpen] = useState(false)
   const [outOpen, setOutOpen] = useState(null) // waste | free | returns
+  const [ask, setAsk] = useState(null) // {product} — שאלה למנהל
   const [staffAuth, setStaffAuth] = useState(null) // {buyerId, method, approvedBy} — מחיר מוכרים מאומת
   const [verifyFor, setVerifyFor] = useState(null) // {targetUserId}
   const [cat, setCat] = useState('__top')
@@ -213,6 +215,9 @@ export default function Pos({ user, self = null, onDone }) {
     setCartOpen(false)
   }
 
+  function askAbout(p) {
+    setAsk({ product: { productId: p.id, name: p.name, barcode: p.barcode || '' } })
+  }
   function handleCode(code) {
     code = String(code).trim()
     const p = products.find((x) => productHasCode(x, code))
@@ -236,7 +241,7 @@ export default function Pos({ user, self = null, onDone }) {
     return true
   }
   const scanField = useScanField(q, setQ, handleCode)
-  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen && !outOpen && !recent, 0)
+  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen && !outOpen && !recent && !ask, 0)
 
   function items() {
     return lines.map((l) => ({
@@ -340,6 +345,11 @@ export default function Pos({ user, self = null, onDone }) {
             </button>
           )}
           {!self && (
+            <button className="btn ask-btn" onClick={() => setAsk({ product: null })} title="שאלה / הודעה למנהל החנות">
+              💬 <span className="ask-l">שאלה למנהל</span>
+            </button>
+          )}
+          {!self && (
             <button className="btn" onClick={() => setGenOpen(true)} title="פריט כללי — מקלידים סכום">
               ✏️ פריט כללי
             </button>
@@ -366,7 +376,17 @@ export default function Pos({ user, self = null, onDone }) {
               const st = stockOf(p.id)
               const inCart = cart.find((c) => c.productId === p.id)?.qty
               return (
-                <button key={p.id} className="tile" onClick={() => add(p)}>
+                <button
+                  key={p.id}
+                  className="tile"
+                  onClick={() => add(p)}
+                  onContextMenu={(e) => {
+                    if (self) return
+                    e.preventDefault()
+                    askAbout(p)
+                  }}
+                  title={self ? '' : 'לחיצה ימנית / לחיצה ארוכה — שאלה למנהל על המוצר'}
+                >
                   {inCart ? <span className="badge">{inCart}</span> : null}
                   <ProductThumb p={p} size={56} />
                   <span className="tile-name">{p.name}</span>
@@ -437,6 +457,11 @@ export default function Pos({ user, self = null, onDone }) {
                 <button onClick={() => add(l.p, -1)}>−</button>
               </div>
               <b className="line-total">{money(l.qty * l.price)}</b>
+              {!self && !l.p.general && (
+                <button className="icon-btn line-ask" onClick={() => askAbout(l.p)} title="שאלה למנהל על המוצר הזה">
+                  💬
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -609,6 +634,20 @@ export default function Pos({ user, self = null, onDone }) {
             toast('✓ מחיר מוכרים — ' + (get('user', a.buyerId)?.name || ''))
           }}
           onCancel={() => setVerifyFor(null)}
+        />
+      )}
+      {ask && (
+        <Compose
+          kind="chat"
+          user={user}
+          lastScreen="קופה"
+          initialProduct={ask.product}
+          initialTopic={ask.product ? 'שאלה על מוצר' : 'שאלה למנהל'}
+          onClose={() => setAsk(null)}
+          onSent={() => {
+            setAsk(null)
+            toast('💬 השאלה נשלחה למנהל — התשובה תופיע ב"הודעות"')
+          }}
         />
       )}
       {outOpen === 'returns' && <ReturnsCenter user={user} onClose={() => setOutOpen(null)} />}
