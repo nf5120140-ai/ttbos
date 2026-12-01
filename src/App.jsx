@@ -698,7 +698,16 @@ function Settings({ user, sync }) {
   const [url, setUrl] = useState(() => localStorage.getItem('tt_sb_url') || '')
   const [key, setKey] = useState(() => localStorage.getItem('tt_sb_key') || '')
   const [myPin, setMyPin] = useState('')
+  const [sec, setSec] = useState('general')
   const users = list('user')
+  const SECS = [
+    ['general', '⚙️ כללי'],
+    ['setup', '🧰 התקנה'],
+    ['sellers', '👤 מוכרים'],
+    ['registers', '🖥 קופות פעילות'],
+    ['data', '💾 נתונים'],
+  ]
+  const show = (k) => (isMgr ? sec === k : k === 'general')
 
   function backup() {
     const out = {}
@@ -730,8 +739,17 @@ function Settings({ user, sync }) {
       <div className="page-head">
         <h2>הגדרות</h2>
       </div>
+      {isMgr && (
+        <div className="seg wrap settings-tabs">
+          {SECS.map(([k, l]) => (
+            <button key={k} className={sec === k ? 'on' : ''} onClick={() => setSec(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div className="two-col">
+      {show('general') && <div className="two-col">
         {isMgr && <GeneralSettings />}
         <div className="card">
           <h3>המכשיר הזה</h3>
@@ -831,33 +849,34 @@ function Settings({ user, sync }) {
               </div>
             </>
           )}
-          {isMgr && (
-            <details open={adv} onToggle={(e) => setAdv(e.target.open)}>
-              <summary className="muted">הגדרת שרת ידנית (מתקדם)</summary>
-              <Field label="Supabase URL">
-                <input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://xxxx.supabase.co" />
-              </Field>
-              <Field label="Supabase anon key">
-                <input dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />
-              </Field>
-              <button className="btn" onClick={() => setCloudConfig(url.trim(), key.trim())}>
-                שמור וטען מחדש
-              </button>
-            </details>
-          )}
         </div>
-      </div>
+      </div>}
 
-      {isMgr && <KioskSettings />}
+      {show('setup') && (
+        <>
+          <NedarimSettings mode={sync.mode} />
+          <KioskSettings part="install" />
+          {cloudConfigured && <MembersSettings />}
+          {sync.store?.is_super && <StoresAdmin />}
+          <div className="card">
+            <h3>🔌 חיבור לשרת (מתקדם)</h3>
+            <p className="muted small">בדרך כלל לא צריך לגעת בזה. משמש רק להתקנה ידנית של שרת Supabase.</p>
+            <Field label="Supabase URL">
+              <input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://xxxx.supabase.co" />
+            </Field>
+            <Field label="Supabase anon key">
+              <input dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />
+            </Field>
+            <button className="btn" onClick={() => setCloudConfig(url.trim(), key.trim())}>
+              שמור וטען מחדש
+            </button>
+          </div>
+        </>
+      )}
 
-      {isMgr && <DataReset storeName={sync.store?.name} />}
+      {show('registers') && <KioskSettings part="status" />}
 
-      {sync.store?.is_super && <StoresAdmin />}
-      {isMgr && cloudConfigured && <MembersSettings />}
-
-      {isMgr && <NedarimSettings mode={sync.mode} />}
-
-      {isMgr && (
+      {show('sellers') && (
         <div className="card">
           <div className="row space">
             <h3>מוכרים ומשתמשים</h3>
@@ -908,7 +927,9 @@ function Settings({ user, sync }) {
         </div>
       )}
 
-      {isMgr && (
+      {show('data') && <DataReset storeName={sync.store?.name} />}
+
+      {show('data') && (
         <div className="card">
           <h3>נתונים</h3>
           <div className="row gap-s wrap">
@@ -1197,7 +1218,7 @@ function KioskAlertBar({ alerts, onOpen }) {
   )
 }
 
-function KioskSettings() {
+function KioskSettings({ part = 'all' }) {
   useVersion()
   const s = getSetting('kiosk')
   const [from, setFrom] = useState(s.from || '07:00')
@@ -1214,10 +1235,11 @@ function KioskSettings() {
   }
   return (
     <div className="card">
-      <h3>🖥 קופות נעולות — התראות</h3>
-      <p className="muted small">
+      <h3>{part === 'install' ? '🖥 התקנת קופה, מסך לקוח וחומרה' : '🖥 קופות פעילות — מצב והתראות'}</h3>
+      {part !== 'install' && <p className="muted small">
         מחשב שנפתח מקובץ ההפעלה של הקופה מדווח כל דקה. יציאה מורשית: <b>Ctrl+Shift+Q</b> בקופה + קוד מנהל. אם הוא נסגר או מפסיק לדווח יותר מ-{STALE_MIN} דקות — תקפוץ כאן התראה למנהל (בכל מכשיר שבו מנהל מחובר).
-      </p>
+      </p>}
+      {part !== 'status' && (<>
       <div className="kiosk-install">
         <b>🧍 מסך לקוח</b>
         <p className="small">
@@ -1257,6 +1279,8 @@ function KioskSettings() {
           {isKioskDevice ? 'הפוך למחשב רגיל' : 'סמן כקופה נעולה'}
         </button>
       </div>
+      </>)}
+      {part !== 'install' && (<>
       {st.devices.length > 0 ? (
         <table>
           <tbody>
@@ -1315,6 +1339,7 @@ function KioskSettings() {
           ))}
         </details>
       )}
+      </>)}
     </div>
   )
 }
