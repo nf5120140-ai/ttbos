@@ -5,7 +5,7 @@
 // תקלה טכנית = שיחה מסוג fault עם מסך, תיאור, צילום מסך וסטטוס (חדש / בטיפול / טופל).
 // ============================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { list, get, save, getSetting, setSetting, productHasCode } from './db.js'
+import { list, get, save, getSetting, setSetting, productHasCode, productCodes } from './db.js'
 import { useScanTarget } from './scan.js'
 import { useVersion, toast, fmtDT, Modal, Field, Empty } from './ui.jsx'
 
@@ -189,23 +189,65 @@ export function Messages({ user, lastScreen }) {
 }
 
 function ProductAttach({ value, onChange }) {
+  const [q, setQ] = useState('')
   useScanTarget(
     (code) => {
       const p = list('product').find((x) => productHasCode(x, code))
       onChange({ barcode: code, name: p?.name || '', productId: p?.id || null })
+      setQ('')
       toast(p ? '📦 ' + p.name : '📦 ברקוד ' + code + ' (לא קיים במערכת)')
     },
     true,
     2
   )
-  return (
-    <div className="row gap-s">
-      <input placeholder="סרוק ברקוד או כתוב שם מוצר (לא חובה)" value={value ? [value.name, value.barcode].filter(Boolean).join(' · ') : ''} onChange={(e) => onChange(e.target.value ? { name: e.target.value, barcode: '' } : null)} />
-      {value && (
+  const s = q.trim().toLowerCase()
+  const res = s ? list('product').filter((p) => p.name.toLowerCase().includes(s) || productCodes(p).some((c) => c.includes(s))).sort((a, b) => a.name.localeCompare(b.name, 'he')).slice(0, 8) : []
+  const pick = (p) => {
+    onChange({ productId: p.id, name: p.name, barcode: p.barcode || '' })
+    setQ('')
+  }
+  if (value)
+    return (
+      <div className="row gap-s attached-prod">
+        <span className="grow">
+          📦 <b>{value.name || 'ברקוד'}</b> {value.barcode && <small className="muted">{value.barcode}</small>}
+          {value.barcode && !value.productId && <small className="warn"> (לא קיים במערכת)</small>}
+        </span>
         <button className="btn small" type="button" onClick={() => onChange(null)}>
-          ✕
+          החלף / הסר
         </button>
+      </div>
+    )
+  return (
+    <div>
+      <input
+        placeholder="חפש מוצר מהמלאי, סרוק ברקוד, או כתוב שם (לא חובה)"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !q.trim()) return
+          e.preventDefault()
+          const exact = list('product').find((p) => productHasCode(p, q.trim()))
+          if (exact) pick(exact)
+          else if (res.length === 1) pick(res[0])
+          else if (!res.length) {
+            onChange(/^\d{6,}$/.test(q.trim()) ? { barcode: q.trim(), name: '', productId: null } : { name: q.trim(), barcode: '', productId: null })
+            setQ('')
+          }
+        }}
+      />
+      {res.length > 0 && (
+        <div className="pick-list">
+          {res.map((p) => (
+            <button key={p.id} type="button" className="pick" onClick={() => pick(p)}>
+              <span>
+                <b>{p.name}</b> <small className="muted">{p.barcode}</small>
+              </span>
+            </button>
+          ))}
+        </div>
       )}
+      {s && !res.length && <p className="muted small">לא נמצא במלאי — Enter יצרף "{q.trim()}" כמוצר שלא קיים במערכת</p>}
     </div>
   )
 }
