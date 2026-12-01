@@ -379,6 +379,51 @@ export function walletCanPay(c, amount) {
   return { ok: false, why: `חריגה ממסגרת המינוס (${lim} ₪). יתרה: ${bal.toFixed(2)} ₪` }
 }
 
+// ---------- החזרות, החלפות וביטולים ----------
+export const saleNo = (s) => String(s?.id || '').replace(/-/g, '').slice(0, 6).toUpperCase()
+/** כמה כבר הוחזר מכל שורה בעסקה (לפי productId) */
+export function returnedQty(saleId) {
+  const m = new Map()
+  for (const s of data.sale.values()) {
+    if (s.deleted || s.voided || s.ret?.refSaleId !== saleId) continue
+    for (const it of s.items) if (it.qty < 0) m.set(it.productId, (m.get(it.productId) || 0) - it.qty)
+  }
+  return m
+}
+/**
+ * החזרה / החלפה / ביטול חלקי — נרשם כ"עסקה" עם שורות בכמות שלילית (מה שחזר) וחיובית (מה שנלקח).
+ * כך המלאי, הקופה, הארנק והדוחות מתעדכנים באותו רגע ובאותה שיטה כמו מכירה.
+ * damaged — מוצר שחזר פגום: נכנס ויוצא מיד כפחת ("הוחזר פגום"), לא חוזר למלאי למכירה.
+ */
+export function doReturn({ type, sale = null, back = [], out = [], payment, customerId = null, userId, reason, approvedBy = null, terminal = null, yeshiva = null }) {
+  const items = [...back.map((l) => ({ ...l, qty: -Math.abs(l.qty) })), ...out.map((l) => ({ ...l, qty: Math.abs(l.qty) }))]
+  const backTotal = round2(back.reduce((a, l) => a + l.qty * l.price, 0))
+  const outTotal = round2(out.reduce((a, l) => a + l.qty * l.price, 0))
+  const r = buildSale({
+    items: items.map(({ damaged, ...i }) => ({ ...i, ...(damaged ? { damaged: true } : {}) })),
+    customerId,
+    payment,
+    discountPct: 0,
+    sellerId: userId,
+    extra: {
+      ret: { type, refSaleId: sale?.id || null, refNo: sale ? saleNo(sale) : '', refPayment: sale?.payment || null, reason, approvedBy, backTotal, outTotal },
+      ...(terminal ? { terminal } : {}),
+      ...(yeshiva ? { yeshiva } : {}),
+    },
+  })
+  saveMany(r.ops)
+  for (const l of back) if (l.damaged && !l.general) reportWaste({ productId: l.productId, qty: Math.abs(l.qty), wasteReason: 'הוחזר פגום', note: reason, userId, ref: r.id })
+  audit('return', { saleId: r.id, type, refSaleId: sale?.id || null, backTotal, outTotal, total: r.total, payment, reason, approvedBy }, userId)
+  return r
+}
+/** ביטול עסקה מלאה (לא באשראי) */
+export function cancelSale(sale, { userId, reason, approvedBy = null, damaged = [] }) {
+  voidSale(sale, userId, reason)
+  if (approvedBy) save('sale', { ...get('sale', sale.id), voided: { ...get('sale', sale.id).voided, approvedBy } })
+  for (const it of sale.items) if (!it.general && damaged.includes(it.productId)) reportWaste({ productId: it.productId, qty: it.qty, wasteReason: 'הוחזר פגום', note: reason, userId, ref: sale.id })
+  audit('sale_cancel', { saleId: sale.id, total: sale.total, payment: sale.payment, reason, approvedBy }, userId)
+}
+
 // ---------- פחת ולקיחה ללא תשלום ----------
 export const WASTE_REASONS = ['נפל מהמדף', 'התפוצץ', 'עבר תאריך', 'אחר']
 export function wasteReasons() {
