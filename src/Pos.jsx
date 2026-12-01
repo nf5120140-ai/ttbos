@@ -3,9 +3,10 @@ import { publishDisplay, listenHello } from './display.js'
 import { openDrawer, openDrawerManual, drawerCfg } from './drawer.js'
 import { useScanTarget } from './scan.js'
 import { askSimilar } from './BarcodeMatch.jsx'
-import { walletCanPay, yeshivaCats, list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
+import { saleNo, walletCanPay, yeshivaCats, list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
 import { CreditModal, TerminalModal, creditStatus, paymentLabel } from './Credit.jsx'
 import { WasteModal, FreeTakeModal } from './Waste.jsx'
+import { ReturnsCenter, RET_TYPES } from './Returns.jsx'
 import { VerifyStaffModal, staffMethodLabel } from './Staff.jsx'
 import { priceCart, unitPromoFor, bundlesFor, staffUnit, livePromos, promoLabel } from './pricing.js'
 import {
@@ -93,7 +94,7 @@ export default function Pos({ user, self = null, onDone }) {
   const [genOpen, setGenOpen] = useState(false)
   const [customerId, setCustomerId] = useState(self?.customerId || null)
   const [yeshivaOpen, setYeshivaOpen] = useState(false)
-  const [outOpen, setOutOpen] = useState(null) // waste | free
+  const [outOpen, setOutOpen] = useState(null) // waste | free | returns
   const [staffAuth, setStaffAuth] = useState(null) // {buyerId, method, approvedBy} — מחיר מוכרים מאומת
   const [verifyFor, setVerifyFor] = useState(null) // {targetUserId}
   const [cat, setCat] = useState('__top')
@@ -235,7 +236,7 @@ export default function Pos({ user, self = null, onDone }) {
     return true
   }
   const scanField = useScanField(q, setQ, handleCode)
-  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen && !outOpen, 0)
+  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen && !outOpen && !recent, 0)
 
   function items() {
     return lines.map((l) => ({
@@ -532,6 +533,11 @@ export default function Pos({ user, self = null, onDone }) {
             </button>
           </div>
           <div className="row gap-s">
+            <button className="btn small grow" onClick={() => setOutOpen('returns')}>
+              ↩ החזרה / החלפה / ביטול
+            </button>
+          </div>
+          <div className="row gap-s">
             <button className="btn small grow" onClick={() => setOutOpen('waste')}>
               🗑 דיווח פחת
             </button>
@@ -605,6 +611,7 @@ export default function Pos({ user, self = null, onDone }) {
           onCancel={() => setVerifyFor(null)}
         />
       )}
+      {outOpen === 'returns' && <ReturnsCenter user={user} onClose={() => setOutOpen(null)} />}
       {outOpen === 'waste' && <WasteModal user={user} onClose={() => setOutOpen(null)} />}
       {outOpen === 'free' && <FreeTakeModal user={user} onClose={() => setOutOpen(null)} />}
       {yeshivaOpen && (
@@ -771,8 +778,10 @@ function RecentSales({ user, onClose }) {
         : s.payment === 'terminal'
           ? ' ⚠ שולם באשראי במסופון — את הזיכוי צריך לעשות במסופון / בנדרים.'
           : ''
+    if (s.payment === 'credit' || s.payment === 'terminal') return toast('ביטול עסקת אשראי כבוי כרגע. אפשר החלפה או זיכוי לארנק דרך "החזרה / החלפה"', 'err')
+    if (s.ret) return toast('זו פעולת החזרה/החלפה — היא לא מתבטלת מכאן. לתיקון בצע פעולה חדשה', 'err')
     if (!(await confirmDlg(`לבטל מכירה של ${money(s.total)}? המלאי יעודכן${s.payment === 'wallet' ? ' והכסף יחזור לארנק' : ''}.${extra}`, 'בטל מכירה'))) return
-    voidSale(s, user.id)
+    voidSale(s, user.id, 'ביטול ממכירות אחרונות')
     toast('המכירה בוטלה')
   }
   return (
@@ -797,11 +806,19 @@ function RecentSales({ user, onClose }) {
             {sales.map((s) => (
               <tr key={s.id} className={s.voided ? 'voided' : ''}>
                 <td>
-                  {fmtTime(s.createdAt)}
+                  {fmtTime(s.createdAt)} <small className="muted">#{saleNo(s)}</small>
                   <br />
                   <small className="muted">{new Date(s.createdAt).toLocaleDateString('he-IL')}</small>
                 </td>
-                <td>{s.items.map((i) => `${i.name}${i.qty > 1 ? ' ×' + i.qty : ''}`).join(', ')}</td>
+                <td>
+                  {s.ret && (
+                    <small className="tag">
+                      {RET_TYPES[s.ret.type]?.icon} {RET_TYPES[s.ret.type]?.label}
+                      {s.ret.refNo ? ` לעסקה ${s.ret.refNo}` : ''}
+                    </small>
+                  )}{' '}
+                  {s.items.map((i) => `${i.qty < 0 ? '↩ ' : ''}${i.name}${Math.abs(i.qty) > 1 ? ' ×' + Math.abs(i.qty) : ''}`).join(', ')}
+                </td>
                 <td>
                   {s.customerId ? get('customer', s.customerId)?.name || '—' : '—'}
                   {s.yeshiva && <small className="tag"> 🏫 {s.yeshiva.category}: {s.yeshiva.note}</small>}
@@ -826,6 +843,8 @@ function RecentSales({ user, onClose }) {
                 <td>
                   {s.voided ? (
                     <small className="neg">בוטל ע״י {users.get(s.voided.by) || ''}</small>
+                  ) : s.ret ? null : s.payment === 'credit' || s.payment === 'terminal' ? (
+                    <small className="muted" title="ביטול אשראי כבוי כרגע">💳 ביטול כבוי</small>
                   ) : can(user, 'void') ? (
                     <button className="btn small danger" onClick={() => doVoid(s)}>
                       ביטול

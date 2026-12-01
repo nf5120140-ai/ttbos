@@ -5,6 +5,7 @@ import { staffMethodLabel } from './Staff.jsx'
 import { ReportDetail } from './ReportDetail.jsx'
 import { CreditRecon } from './CreditRecon.jsx'
 import { WasteReport } from './Waste.jsx'
+import { ReturnsReport } from './Returns.jsx'
 
 // ---------- טווחי תאריכים ----------
 function startOf(type, d) {
@@ -338,6 +339,8 @@ export function Reports({ user }) {
       </div>
 
       <CreditRecon sIso={sIso} eIso={eIso} users={r.users} fileTag={custom ? `${from}_${to}` : start.toLocaleDateString('he-IL').replace(/\./g, '-')} />
+
+      <ReturnsReport sales={r.sales} users={r.users} />
 
       <WasteReport sIso={sIso} eIso={eIso} users={r.users} user={user} fileTag={custom ? `${from}_${to}` : start.toLocaleDateString('he-IL').replace(/\./g, '-')} />
 

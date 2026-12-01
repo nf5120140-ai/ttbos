@@ -964,7 +964,11 @@ function UserEditor({ u, me, onClose }) {
       </div>
       {f.role === 'seller' && (
         <>
-          <Toggle checked={f.perms.void} onChange={setPerm('void')} label="מותר לבטל / למחוק מכירות" />
+          <Toggle checked={f.perms.void} onChange={setPerm('void')} label="מותר לבטל עסקה מלאה" />
+          <Toggle checked={!!f.perms.partial} onChange={setPerm('partial')} label="מותר לבטל חלק מעסקה (עריכה)" />
+          <Toggle checked={f.perms.returns !== false} onChange={setPerm('returns')} label="מותר לבצע החזרות" />
+          <Toggle checked={f.perms.exchange !== false} onChange={setPerm('exchange')} label="מותר לבצע החלפות" />
+          <p className="muted small">בלי הרשאה — הפעולה אפשרית רק עם קוד מנהל.</p>
           <Toggle checked={f.perms.topup} onChange={setPerm('topup')} label="מותר לטעון ארנקים" />
           <Toggle checked={!!f.perms.customers} onChange={setPerm('customers')} label="מותר להוסיף / לערוך ארנקים (בחורים)" />
           <Toggle checked={f.perms.terminal !== false} onChange={setPerm('terminal')} label="מותר לרשום אשראי במסופון" />
