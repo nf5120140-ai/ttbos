@@ -97,6 +97,7 @@ export default function Pos({ user, self = null, onDone }) {
   const [yeshivaOpen, setYeshivaOpen] = useState(false)
   const [outOpen, setOutOpen] = useState(null) // waste | free | returns
   const [ask, setAsk] = useState(null) // {product} — שאלה למנהל
+  const [lastId, setLastId] = useState(null) // המוצר האחרון שנבחר — מצורף אוטומטית לשאלה למנהל
   const [staffAuth, setStaffAuth] = useState(null) // {buyerId, method, approvedBy} — מחיר מוכרים מאומת
   const [verifyFor, setVerifyFor] = useState(null) // {targetUserId}
   const [cat, setCat] = useState('__top')
@@ -186,6 +187,7 @@ export default function Pos({ user, self = null, onDone }) {
       toast(`ל"${p.name}" עדיין אין מחיר מכירה — עדכן בניהול ← מלאי`, 'err')
       return false
     }
+    if (n > 0 && !p.general) setLastId(p.id)
     setCart((c) => {
       const ex = c.find((x) => x.productId === p.id)
       if (ex) return c.map((x) => (x.productId === p.id ? { ...x, qty: x.qty + n } : x)).filter((x) => x.qty > 0)
@@ -206,6 +208,7 @@ export default function Pos({ user, self = null, onDone }) {
   }
   function clear() {
     setCart([])
+    setLastId(null)
     if (self) {
       onDone?.()
       return
@@ -215,6 +218,10 @@ export default function Pos({ user, self = null, onDone }) {
     setCartOpen(false)
   }
 
+  // המוצר שמצורף לשאלה: האחרון שנבחר, אם עדיין בסל; אחרת — האחרון בסל
+  const inCart = cart.filter((c) => !c.gen).map((c) => c.productId)
+  const askId = lastId && inCart.includes(lastId) ? lastId : inCart[inCart.length - 1]
+  const askProd = askId ? get('product', askId) : null
   function askAbout(p) {
     setAsk({ product: { productId: p.id, name: p.name, barcode: p.barcode || '' } })
   }
@@ -345,8 +352,8 @@ export default function Pos({ user, self = null, onDone }) {
             </button>
           )}
           {!self && (
-            <button className="btn ask-btn" onClick={() => setAsk({ product: null })} title="שאלה / הודעה למנהל החנות">
-              💬 <span className="ask-l">שאלה למנהל</span>
+            <button className="btn ask-btn" onClick={() => (askProd ? askAbout(askProd) : setAsk({ product: null }))} title={askProd ? 'שאלה למנהל על ' + askProd.name : 'שאלה / הודעה למנהל החנות'}>
+              💬 <span className="ask-l">{askProd ? `שאלה למנהל על ${askProd.name}` : 'שאלה למנהל'}</span>
             </button>
           )}
           {!self && (
