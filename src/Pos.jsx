@@ -5,6 +5,7 @@ import { useScanTarget } from './scan.js'
 import { askSimilar } from './BarcodeMatch.jsx'
 import { walletCanPay, yeshivaCats, list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
 import { CreditModal, TerminalModal, creditStatus, paymentLabel } from './Credit.jsx'
+import { WasteModal, FreeTakeModal } from './Waste.jsx'
 import { VerifyStaffModal, staffMethodLabel } from './Staff.jsx'
 import { priceCart, unitPromoFor, bundlesFor, staffUnit, livePromos, promoLabel } from './pricing.js'
 import {
@@ -92,6 +93,7 @@ export default function Pos({ user, self = null, onDone }) {
   const [genOpen, setGenOpen] = useState(false)
   const [customerId, setCustomerId] = useState(self?.customerId || null)
   const [yeshivaOpen, setYeshivaOpen] = useState(false)
+  const [outOpen, setOutOpen] = useState(null) // waste | free
   const [staffAuth, setStaffAuth] = useState(null) // {buyerId, method, approvedBy} — מחיר מוכרים מאומת
   const [verifyFor, setVerifyFor] = useState(null) // {targetUserId}
   const [cat, setCat] = useState('__top')
@@ -233,7 +235,7 @@ export default function Pos({ user, self = null, onDone }) {
     return true
   }
   const scanField = useScanField(q, setQ, handleCode)
-  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen, 0)
+  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen && !outOpen, 0)
 
   function items() {
     return lines.map((l) => ({
@@ -528,6 +530,14 @@ export default function Pos({ user, self = null, onDone }) {
             <button className="btn small grow" onClick={() => setRecent(true)}>
               🧾 מכירות אחרונות
             </button>
+          </div>
+          <div className="row gap-s">
+            <button className="btn small grow" onClick={() => setOutOpen('waste')}>
+              🗑 דיווח פחת
+            </button>
+            <button className="btn small grow" onClick={() => setOutOpen('free')}>
+              🎁 לקיחה ללא תשלום
+            </button>
             {drawerCfg().enabled && can(user, 'drawer') && (
               <button
                 className="btn small grow"
@@ -595,6 +605,8 @@ export default function Pos({ user, self = null, onDone }) {
           onCancel={() => setVerifyFor(null)}
         />
       )}
+      {outOpen === 'waste' && <WasteModal user={user} onClose={() => setOutOpen(null)} />}
+      {outOpen === 'free' && <FreeTakeModal user={user} onClose={() => setOutOpen(null)} />}
       {yeshivaOpen && (
         <YeshivaPayModal
           total={total}

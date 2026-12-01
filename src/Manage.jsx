@@ -1019,7 +1019,7 @@ function ProductEditor({ p, user, onClose }) {
           {moves.map((m) => (
             <div key={m.id} className="row space small">
               <span>{fmtDT(m.createdAt)}</span>
-              <span>{{ sale: 'מכירה', void: 'ביטול מכירה', receive: 'קבלה', adjust: 'ספירה', order: 'הזמנה' }[m.reason] || m.reason}</span>
+              <span>{{ sale: 'מכירה', void: 'ביטול מכירה', receive: 'קבלה', adjust: 'ספירה', order: 'הזמנה', waste: 'פחת' + (m.wasteReason ? ': ' + m.wasteReason : ''), free: 'לקיחה ללא תשלום' }[m.reason] || m.reason}</span>
               <b className={m.qty < 0 ? 'neg' : 'pos-bal'}>{m.qty > 0 ? '+' + m.qty : m.qty}</b>
             </div>
           ))}
