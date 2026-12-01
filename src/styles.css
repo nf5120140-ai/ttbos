@@ -2156,3 +2156,6 @@ nav button { position: relative; }
 .attached-prod { align-items: center; background: #eaf1ff; border: 1px solid #c7d7f7; border-radius: 10px; padding: 8px 10px; }
 .ask-btn .ask-l { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 @media (max-width: 780px) { .ask-btn .ask-l { display: none; } }
+
+.settings-tabs { margin-bottom: 12px; }
+.settings-tabs button { font-size: 15px; padding: 8px 14px; }
