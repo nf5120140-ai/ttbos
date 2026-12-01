@@ -3,7 +3,7 @@ import { publishDisplay, listenHello } from './display.js'
 import { openDrawer, openDrawerManual, drawerCfg } from './drawer.js'
 import { useScanTarget } from './scan.js'
 import { askSimilar } from './BarcodeMatch.jsx'
-import { list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
+import { walletCanPay, yeshivaCats, list, get, getSetting, uid, similarProducts, sameCode, productHasCode, productCodes, balanceOf, stockOf, sell, buildSale, voidSale, deviceId, round2, creditSurchargePct, surchargeOf } from './db.js'
 import { CreditModal, TerminalModal, creditStatus, paymentLabel } from './Credit.jsx'
 import { VerifyStaffModal, staffMethodLabel } from './Staff.jsx'
 import { priceCart, unitPromoFor, bundlesFor, staffUnit, livePromos, promoLabel } from './pricing.js'
@@ -85,11 +85,13 @@ function GeneralItemModal({ onClose, onAdd }) {
   )
 }
 
-export default function Pos({ user }) {
+export default function Pos({ user, self = null, onDone }) {
+  // self = {customerId} — רב / איש צוות שקונה לבד, בלי מוכר
   const v = useVersion()
   const [cart, setCart] = useState([]) // [{productId, qty}] — פריט כללי: {productId:'gen:..', qty, gen:{name, price}}
   const [genOpen, setGenOpen] = useState(false)
-  const [customerId, setCustomerId] = useState(null)
+  const [customerId, setCustomerId] = useState(self?.customerId || null)
+  const [yeshivaOpen, setYeshivaOpen] = useState(false)
   const [staffAuth, setStaffAuth] = useState(null) // {buyerId, method, approvedBy} — מחיר מוכרים מאומת
   const [verifyFor, setVerifyFor] = useState(null) // {targetUserId}
   const [cat, setCat] = useState('__top')
@@ -187,6 +189,7 @@ export default function Pos({ user }) {
     return true
   }
   function selectCustomer(c) {
+    if (self) return
     setCustomerId(c?.id || null)
     setStaffAuth(null)
     if (c?.isStaff) {
@@ -198,6 +201,10 @@ export default function Pos({ user }) {
   }
   function clear() {
     setCart([])
+    if (self) {
+      onDone?.()
+      return
+    }
     setCustomerId(null)
     setStaffAuth(null)
     setCartOpen(false)
@@ -210,7 +217,7 @@ export default function Pos({ user }) {
       if (add(p)) toast('➕ ' + p.name)
       return true
     }
-    const c = list('customer').find((x) => sameCode(x.card, code))
+    const c = self ? null : list('customer').find((x) => sameCode(x.card, code))
     if (c) {
       selectCustomer(c)
       toast('👤 ' + c.name)
@@ -226,7 +233,7 @@ export default function Pos({ user }) {
     return true
   }
   const scanField = useScanField(q, setQ, handleCode)
-  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen, 0)
+  useScanTarget(handleCode, !picker && !cashModal && !cam && !creditOpen && !terminalOpen && !verifyFor && !genOpen && !yeshivaOpen, 0)
 
   function items() {
     return lines.map((l) => ({
@@ -244,8 +251,9 @@ export default function Pos({ user }) {
   }
   function payWallet() {
     if (!customer) return setPicker(true)
-    if (balance < total && !customer.allowNegative) {
-      toast(`אין מספיק יתרה (${money(balance)})`, 'err')
+    const chk = walletCanPay(customer, total)
+    if (!chk.ok) {
+      toast(chk.why, 'err')
       return
     }
     sell({ ...saleArgs('wallet') })
@@ -269,12 +277,21 @@ export default function Pos({ user }) {
       customerId: customer?.id || null,
       payment,
       discountPct,
-      sellerId: user.id,
+      sellerId: self ? 'self' : user.id,
       staff: staff && !priced.staffFallback,
       promoDiscounts: priced.promoDiscounts.map(({ promoId, name, amount }) => ({ promoId, name, amount })),
       extra: { ...(staffAuth ? { staffAuth: { ...staffAuth, pct: staffPct } } : {}), ...extra },
     }
   }
+  function payYeshiva(y) {
+    sell(saleArgs('yeshiva', { yeshiva: y }))
+    thanks()
+    toast('✓ נרשם על חשבון הישיבה — ' + (get('customer', y.customerId)?.name || ''))
+    setYeshivaOpen(false)
+    clear()
+  }
+  const yeshivaAuthed = useMemo(() => list('customer').filter((c) => c.active !== false && c.yeshivaAuth), [v])
+  const showYeshiva = self ? !!customer?.yeshivaAuth : yeshivaAuthed.length > 0
   function payTerminal(t) {
     sell(saleArgs('terminal', { terminal: t }))
     thanks()
@@ -319,9 +336,11 @@ export default function Pos({ user }) {
               📷
             </button>
           )}
-          <button className="btn" onClick={() => setGenOpen(true)} title="פריט כללי — מקלידים סכום">
-            ✏️ פריט כללי
-          </button>
+          {!self && (
+            <button className="btn" onClick={() => setGenOpen(true)} title="פריט כללי — מקלידים סכום">
+              ✏️ פריט כללי
+            </button>
+          )}
         </div>
         <div className="cats">
           <button className={cat === '__top' ? 'on' : ''} onClick={() => setCat('__top')}>
@@ -376,7 +395,7 @@ export default function Pos({ user }) {
 
       <section className={'pos-cart' + (cartOpen ? ' open' : '')}>
         <div className="cart-head">
-          <button className="customer-box" onClick={() => setPicker(true)}>
+          <button className="customer-box" onClick={() => !self && setPicker(true)}>
             {customer ? (
               <>
                 <b>👤 {customer.name}</b>
@@ -386,7 +405,7 @@ export default function Pos({ user }) {
               <span className="muted">👤 בחר בחור / סרוק כרטיס</span>
             )}
           </button>
-          {customer && (
+          {customer && !self && (
             <button className="icon-btn" onClick={() => selectCustomer(null)} title="הסר">
               ✕
             </button>
@@ -420,7 +439,7 @@ export default function Pos({ user }) {
         </div>
 
         <div className="cart-foot">
-          <div className="row wrap gap-s">
+          {!self && <div className="row wrap gap-s">
             <label className="chk">
               <input
                 type="checkbox"
@@ -436,7 +455,7 @@ export default function Pos({ user }) {
                 </small>
               )}
             </label>
-          </div>
+          </div>}
           {priced.promoDiscounts.map((d) => (
             <div className="sum-row promo-row" key={d.promoId}>
               <span>
@@ -457,6 +476,26 @@ export default function Pos({ user }) {
             <span>לתשלום</span>
             <span>{money(total)}</span>
           </div>
+          {self ? (
+            <>
+              <div className="pay-btns">
+                {!customer?.walletOff && (
+                  <button className="btn primary big" disabled={!lines.length} onClick={payWallet}>
+                    💳 שלם מהארנק
+                  </button>
+                )}
+                {showYeshiva && (
+                  <button className="btn big" disabled={!lines.length} onClick={() => setYeshivaOpen(true)}>
+                    🏫 על חשבון הישיבה
+                  </button>
+                )}
+              </div>
+              <button className="btn small grow" onClick={() => onDone?.()}>
+                ✕ סיום ויציאה {lines.length ? '(בלי לקנות)' : ''}
+              </button>
+            </>
+          ) : (
+            <>
           <div className="pay-btns">
             <button className="btn primary big" disabled={!lines.length} onClick={payWallet}>
               💳 מהארנק
@@ -474,6 +513,11 @@ export default function Pos({ user }) {
             {credit.ok && (
               <button className="btn" disabled={!lines.length} onClick={() => setCreditOpen(true)}>
                 💳 אשראי אונליין{creditPct > 0 && lines.length ? ` · ${money(totalFor('credit'))}` : ''}
+              </button>
+            )}
+            {showYeshiva && (
+              <button className="btn" disabled={!lines.length} onClick={() => setYeshivaOpen(true)}>
+                🏫 חשבון הישיבה
               </button>
             )}
           </div>
@@ -496,6 +540,8 @@ export default function Pos({ user }) {
               </button>
             )}
           </div>
+            </>
+          )}
         </div>
       </section>
 
@@ -549,8 +595,74 @@ export default function Pos({ user }) {
           onCancel={() => setVerifyFor(null)}
         />
       )}
+      {yeshivaOpen && (
+        <YeshivaPayModal
+          total={total}
+          fixedId={self ? customer?.id : null}
+          defaultId={customer?.yeshivaAuth ? customer.id : ''}
+          people={yeshivaAuthed}
+          onConfirm={payYeshiva}
+          onClose={() => setYeshivaOpen(false)}
+        />
+      )}
       {terminalOpen && <TerminalModal amount={totalFor('terminal')} defaultPhone={customer?.phone || ''} onConfirm={payTerminal} onClose={() => setTerminalOpen(false)} />}
     </div>
+  )
+}
+
+function YeshivaPayModal({ total, fixedId, defaultId, people, onConfirm, onClose }) {
+  const [pid, setPid] = useState(fixedId || defaultId || '')
+  const [cat, setCat] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const cats = yeshivaCats()
+  const who = pid ? get('customer', pid) : null
+  const missing = !pid ? 'מי המורשה' : !cat ? 'קטגוריה' : !note.trim() ? 'הערה' : ''
+  function ok() {
+    if (busy) return
+    if (missing) return toast('חסר: ' + missing, 'err')
+    if (!who?.yeshivaAuth) return toast('האדם הזה לא מורשה לקנות על חשבון הישיבה', 'err')
+    setBusy(true)
+    onConfirm({ customerId: pid, name: who.name, category: cat, note: note.trim() })
+  }
+  return (
+    <Modal title={'🏫 על חשבון הישיבה — ' + money(total)} onClose={onClose} small>
+      <p className="muted small">הסכום יירשם כחוב של הישיבה לחנות, ויקוזז בהתחשבנות. לא יורד מהארנק.</p>
+      <Field label="מורשה (חובה)">
+        {fixedId ? (
+          <input value={who?.name || ''} readOnly />
+        ) : (
+          <select value={pid} onChange={(e) => setPid(e.target.value)} required autoFocus>
+            <option value="">— בחר —</option>
+            {people
+              .slice()
+              .sort((a, b) => a.name.localeCompare(b.name, 'he'))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.group ? ` (${c.group})` : ''}
+                </option>
+              ))}
+          </select>
+        )}
+      </Field>
+      <Field label="קטגוריה (חובה)">
+        <div className="seg wrap">
+          {cats.map((c) => (
+            <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>
+              {c}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label="הערה (חובה) — למה / בשביל מי">
+        <input value={note} onChange={(e) => setNote(e.target.value)} required autoFocus={!!fixedId} placeholder="למשל: עוגות לשבת לרבנים" />
+      </Field>
+      <button className="btn primary big grow" style={{ width: '100%' }} disabled={busy} onClick={ok}>
+        ✓ אישור — רשום על חשבון הישיבה
+      </button>
+      {missing && <p className="muted small">חסר: {missing}</p>}
+    </Modal>
   )
 }
 
@@ -635,6 +747,7 @@ function RecentSales({ user, onClose }) {
   const [all, setAll] = useState(false)
   const dev = deviceId()
   const users = new Map(list('user', true).map((u) => [u.id, u.name]))
+  users.set('self', '🙋 קנייה עצמית')
   const sales = list('sale')
     .filter((s) => all || s.device === dev)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
@@ -679,6 +792,7 @@ function RecentSales({ user, onClose }) {
                 <td>{s.items.map((i) => `${i.name}${i.qty > 1 ? ' ×' + i.qty : ''}`).join(', ')}</td>
                 <td>
                   {s.customerId ? get('customer', s.customerId)?.name || '—' : '—'}
+                  {s.yeshiva && <small className="tag"> 🏫 {s.yeshiva.category}: {s.yeshiva.note}</small>}
                   {s.staffAuth && <small className="tag"> מחיר מוכרים: {users.get(s.staffAuth.buyerId)}</small>}
                 </td>
                 <td>

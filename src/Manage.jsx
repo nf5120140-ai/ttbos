@@ -4,7 +4,7 @@ import { askSimilar } from './BarcodeMatch.jsx'
 import { DupTool, AuditLog, ImageFetch } from './Dups.jsx'
 import Receive from './Receive.jsx'
 import { retryTempNames, approveName, lookupBarcode } from './lookup.js'
-import { list, get, save, remove, productCodes, sameCode, splitCodes, similarProducts, similarPairs, gtinValid, audit, balanceOf, stockOf, topup, buildTopup, voidTopup, receiveStock, setStockTo, round2, getSetting } from './db.js'
+import { hashPin, minusLimitOf, list, get, save, remove, productCodes, sameCode, splitCodes, similarProducts, similarPairs, gtinValid, audit, balanceOf, stockOf, topup, buildTopup, voidTopup, receiveStock, setStockTo, round2, getSetting } from './db.js'
 import { CreditModal, TerminalModal, creditStatus } from './Credit.jsx'
 import { InvoiceIntake } from './Invoice.jsx'
 import { PriceList } from './PriceList.jsx'
@@ -45,9 +45,13 @@ export function Customers({ user }) {
   const shown = all
     .filter((c) => (filter === 'inactive' ? c.active === false : c.active !== false))
     .filter((c) => filter !== 'low' || balanceOf(c.id) < 20)
+    .filter((c) => filter !== 'debt' || balanceOf(c.id) < 0)
+    .filter((c) => filter !== 'self' || c.selfLogin)
     .filter((c) => !q || c.name.includes(q) || String(c.card || '') === q || (c.group || '').includes(q))
     .sort((a, b) => a.name.localeCompare(b.name, 'he'))
   const totalBal = round2(all.filter((c) => c.active !== false).reduce((s, c) => s + balanceOf(c.id), 0))
+  const debts = all.filter((c) => c.active !== false && balanceOf(c.id) < 0)
+  const totalDebt = round2(debts.reduce((s, c) => s - balanceOf(c.id), 0))
 
   function exportCsv() {
     downloadFile(
@@ -62,6 +66,11 @@ export function Customers({ user }) {
         <h2>ארנקים</h2>
         <div className="row gap-s wrap">
           <span className="pill">סה״כ יתרות: {money(totalBal)}</span>
+          {debts.length > 0 && (
+            <button className="pill neg" onClick={() => setFilter('debt')} title="הצג את מי שבמינוס">
+              במינוס: {debts.length} · {money(totalDebt)}
+            </button>
+          )}
           <button className="btn" onClick={exportCsv}>
             ⬇ אקסל
           </button>
@@ -77,6 +86,8 @@ export function Customers({ user }) {
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="all">פעילים</option>
           <option value="low">יתרה נמוכה (פחות מ-₪20)</option>
+          <option value="debt">במינוס (חובות)</option>
+          <option value="self">רבנים וצוות (קנייה עצמית)</option>
           <option value="inactive">לא פעילים</option>
         </select>
       </div>
@@ -88,8 +99,12 @@ export function Customers({ user }) {
               <div className="cust-top" onClick={() => setHist(c)}>
                 <div>
                   <b>{c.name}</b> {c.isStaff && <span className="tag">מוכר</span>}
+                  {c.selfLogin && <span className="tag">🙋 קנייה עצמית</span>}
+                  {c.yeshivaAuth && <span className="tag">🏫 חשבון ישיבה</span>}
+                  {c.walletOff && <span className="tag">ארנק כבוי</span>}
                   <div className="muted small">
                     {c.group} {c.card && '· כרטיס ' + c.card}
+                    {c.allowNegative && ` · מינוס עד ${minusLimitOf(c) === Infinity ? 'ללא הגבלה' : money(minusLimitOf(c))}`}
                   </div>
                 </div>
                 <div className={'bal ' + (b < 0 ? 'neg' : b < 20 ? 'warn' : 'pos-bal')}>{money(b)}</div>
@@ -114,21 +129,49 @@ export function Customers({ user }) {
         })}
       </div>
       {!shown.length && <Empty>אין בחורים להצגה</Empty>}
-      {edit && <CustomerEditor c={edit} onClose={() => setEdit(null)} />}
+      {edit && <CustomerEditor c={edit} user={user} onClose={() => setEdit(null)} />}
       {top && <TopupModal c={top} user={user} onClose={() => setTop(null)} />}
       {hist && <CustomerHistory c={hist} user={user} onClose={() => setHist(null)} onTopup={() => setTop(hist)} />}
     </div>
   )
 }
 
-function CustomerEditor({ c, onClose }) {
+function CustomerEditor({ c, user, onClose }) {
   const [f, setF] = useState({ discountPct: 0, ...c })
   const [cam, setCam] = useState(false)
+  const [newPin, setNewPin] = useState('')
+  const isMgr = user?.role === 'manager'
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e })
   function ok() {
     if (!f.name?.trim()) return toast('חסר שם', 'err')
     if (f.card && list('customer').some((x) => x.id !== f.id && String(x.card) === String(f.card))) return toast('מספר כרטיס כבר קיים', 'err')
-    save('customer', { ...f, name: f.name.trim(), discountPct: Number(f.discountPct) || 0 })
+    const rec = { ...f, name: f.name.trim(), discountPct: Number(f.discountPct) || 0 }
+    if (newPin) {
+      if (!/^\d{4,6}$/.test(newPin)) return toast('קוד אישי: 4 עד 6 ספרות', 'err')
+      rec.pinHash = hashPin(newPin)
+    }
+    if (rec.selfLogin && !rec.pinHash) return toast('לקנייה עצמית צריך לקבוע קוד אישי', 'err')
+    if (rec.allowNegative && rec.creditLimit !== '' && rec.creditLimit != null) {
+      const n = Number(rec.creditLimit)
+      if (!(n >= 0)) return toast('מסגרת מינוס לא תקינה', 'err')
+      rec.creditLimit = n
+    }
+    const saved = save('customer', rec)
+    // יומן קבוע לכל שינוי בהרשאות כסף
+    const keys = ['allowNegative', 'creditLimit', 'walletOff', 'selfLogin', 'yeshivaAuth']
+    const changed = keys.filter((k) => (c[k] ?? null) !== (rec[k] ?? null))
+    if (changed.length || newPin)
+      audit(
+        'customer_perms',
+        {
+          customerId: saved.id,
+          customerName: saved.name,
+          before: Object.fromEntries(keys.map((k) => [k, c[k] ?? null])),
+          after: Object.fromEntries(keys.map((k) => [k, rec[k] ?? null])),
+          ...(newPin ? { pinChanged: true } : {}),
+        },
+        user?.id
+      )
     toast('נשמר')
     onClose()
   }
@@ -139,12 +182,12 @@ function CustomerEditor({ c, onClose }) {
     onClose()
   }
   return (
-    <Modal title={c.id ? 'עריכת בחור' : 'בחור חדש'} onClose={onClose}>
+    <Modal title={c.id ? 'עריכת ארנק' : 'ארנק חדש'} onClose={onClose}>
       <div className="form-grid">
         <Field label="שם מלא">
           <input value={f.name || ''} onChange={set('name')} autoFocus />
         </Field>
-        <Field label="שיעור / קבוצה">
+        <Field label="שיעור / קבוצה" hint="למשל: רבנים, צוות משרד">
           <input value={f.group || ''} onChange={set('group')} list="groups" />
           <datalist id="groups">
             {[...new Set(list('customer').map((x) => x.group).filter(Boolean))].map((g) => (
@@ -162,7 +205,7 @@ function CustomerEditor({ c, onClose }) {
             )}
           </div>
         </Field>
-        <Field label="טלפון הורים (לוואטסאפ)">
+        <Field label="טלפון (לוואטסאפ)">
           <input value={f.parentPhone || ''} onChange={set('parentPhone')} inputMode="tel" />
         </Field>
         <Field label="הנחה קבועה %">
@@ -184,7 +227,28 @@ function CustomerEditor({ c, onClose }) {
           </select>
         </Field>
       )}
-      <Toggle checked={f.allowNegative} onChange={set('allowNegative')} label="מותר לרדת למינוס" />
+
+      {isMgr ? (
+        <div className="card" style={{ marginTop: 10 }}>
+          <h4 style={{ margin: '0 0 6px' }}>💰 ארנק והרשאות (מנהל בלבד)</h4>
+          <Toggle checked={!f.walletOff} onChange={(x) => setF({ ...f, walletOff: !x })} label="ארנק פעיל (אפשר לשלם מהיתרה)" />
+          <Toggle checked={!!f.allowNegative} onChange={(x) => setF({ ...f, allowNegative: x, creditLimit: x && f.creditLimit == null ? 100 : f.creditLimit })} label="מותר לרדת למינוס" />
+          {f.allowNegative && (
+            <Field label="מסגרת מינוס (₪)" hint="עד כמה מותר לרדת. השאר ריק = ללא הגבלה">
+              <input type="number" min="0" inputMode="decimal" value={f.creditLimit ?? ''} onChange={set('creditLimit')} placeholder="ללא הגבלה" />
+            </Field>
+          )}
+          <Toggle checked={!!f.selfLogin} onChange={set('selfLogin')} label="🙋 קנייה עצמית בקוד אישי (רבנים וצוות) — בלי מוכר" />
+          {(f.selfLogin || f.pinHash) && (
+            <Field label={f.pinHash ? 'קוד אישי חדש (ריק = להשאיר את הקיים)' : 'קוד אישי (4–6 ספרות)'}>
+              <input type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))} dir="ltr" />
+            </Field>
+          )}
+          <Toggle checked={!!f.yeshivaAuth} onChange={set('yeshivaAuth')} label="🏫 מורשה לקנות על חשבון הישיבה" />
+        </div>
+      ) : (
+        f.allowNegative && <p className="muted small">מותר למינוס{minusLimitOf(f) !== Infinity ? ` עד ${money(minusLimitOf(f))}` : ''} (משנה רק מנהל)</p>
+      )}
       <Toggle checked={f.active !== false} onChange={(x) => setF({ ...f, active: x })} label="פעיל" />
       <div className="row gap modal-actions">
         <button className="btn primary grow" onClick={ok}>

@@ -54,6 +54,7 @@ export function Reports({ user }) {
 
   const r = useMemo(() => {
     const users = new Map(list('user', true).map((u) => [u.id, u.name]))
+    users.set('self', '🙋 קנייה עצמית')
     const sales = list('sale').filter((s) => s.createdAt >= sIso && s.createdAt < eIso && (device === 'all' || s.device === device))
     const ok = sales.filter((s) => !s.voided)
     const voided = sales.filter((s) => s.voided)
@@ -76,6 +77,10 @@ export function Reports({ user }) {
     )
     const terminal = sum(
       ok.filter((s) => s.payment === 'terminal'),
+      (s) => s.total
+    )
+    const yeshiva = sum(
+      ok.filter((s) => s.payment === 'yeshiva'),
       (s) => s.total
     )
     const discounts = sum(ok, (s) => s.discount || 0)
@@ -193,6 +198,7 @@ export function Reports({ user }) {
       wallet,
       credit,
       terminal,
+      yeshiva,
       topCredit,
       topTerminal,
       checkPayments,
@@ -226,7 +232,7 @@ export function Reports({ user }) {
         d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
         s.items.map((i) => `${i.name} x${i.qty}`).join(' | '),
         s.customerId ? get('customer', s.customerId)?.name : '',
-        { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי במסופון' }[s.payment] || s.payment,
+        { cash: 'מזומן', wallet: 'ארנק', credit: 'אשראי אונליין', terminal: 'אשראי במסופון', yeshiva: 'חשבון הישיבה' }[s.payment] || s.payment,
         s.total,
         s.discount || 0,
         r.users.get(s.sellerId),
@@ -303,6 +309,7 @@ export function Reports({ user }) {
         <Kpi label="מהארנק" value={money(r.wallet)} />
         {r.credit > 0 && <Kpi label="אשראי אונליין" value={money(r.credit)} />}
         {r.terminal > 0 && <Kpi label="אשראי במסופון" value={money(r.terminal)} />}
+        {r.yeshiva > 0 && <Kpi label="🏫 על חשבון הישיבה" value={money(r.yeshiva)} />}
         <Kpi label="ממוצע לעסקה" value={money(r.ok.length ? r.revenue / r.ok.length : 0)} />
         {r.hasCost && <Kpi label="רווח גולמי" value={money(r.profit)} sub={r.revenue ? Math.round((r.profit / r.revenue) * 100) + '%' : ''} />}
         <Kpi

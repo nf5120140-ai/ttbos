@@ -5,7 +5,7 @@
 // שעובדים בלי אינטרנט במקביל לא דורסים זה את זה.
 // ============================================================
 
-export const KINDS = ['product', 'customer', 'user', 'supplier', 'sale', 'wallet', 'stock', 'count', 'order', 'payment', 'setting', 'invoice', 'promo', 'device', 'kevent', 'audit']
+export const KINDS = ['product', 'customer', 'user', 'supplier', 'sale', 'wallet', 'stock', 'count', 'order', 'payment', 'setting', 'invoice', 'promo', 'device', 'kevent', 'audit', 'yledger']
 
 // מצב הדגמה: ttbos.vercel.app/?demo — נתוני דוגמה, בלי שרת, במסד נפרד שלא נוגע בנתונים האמיתיים
 export const DEMO = (() => {
@@ -360,6 +360,41 @@ export function buildSale({ items, customerId, payment, discountPct, sellerId, s
   return { id: saleId, total, ops }
 }
 
+// ---------- ארנק: מסגרת מינוס ----------
+/** כמה מותר לרדת מתחת לאפס. 0 = בלי מינוס. Infinity = בלי הגבלה (הגדרה ישנה, בלי מסגרת) */
+export function minusLimitOf(c) {
+  if (!c?.allowNegative) return 0
+  const n = c.creditLimit
+  if (n === '' || n == null) return Infinity
+  return Math.max(0, Number(n) || 0)
+}
+/** האם אפשר לחייב את הארנק בסכום הזה */
+export function walletCanPay(c, amount) {
+  if (!c) return { ok: false, why: 'לא נבחר ארנק' }
+  if (c.walletOff) return { ok: false, why: 'הארנק של ' + c.name + ' לא פעיל' }
+  const bal = balanceOf(c.id)
+  const lim = minusLimitOf(c)
+  if (round2(bal - amount) >= -lim) return { ok: true }
+  if (lim === 0) return { ok: false, why: `אין מספיק יתרה (${bal.toFixed(2)} ₪)` }
+  return { ok: false, why: `חריגה ממסגרת המינוס (${lim} ₪). יתרה: ${bal.toFixed(2)} ₪` }
+}
+
+// ---------- חשבון הישיבה ----------
+export const YESHIVA_CATS = ['סיום', 'שבת', 'צוות משרד', 'אחר']
+export function yeshivaCats() {
+  const c = getSetting('yeshiva').categories
+  return Array.isArray(c) && c.length ? c : YESHIVA_CATS
+}
+/** תנועה בחשבון מול הישיבה (לא נמחקת — תיקון = ביטול ורישום חדש) */
+export function addYledger({ type, amount, note = '', supplier = '', ref = '', date = '', userId }) {
+  return save('yledger', { type, amount: round2(amount), note, supplier, ref, date, userId, deviceName: deviceName() })
+}
+export function voidYledger(e, userId, reason = '') {
+  if (e.voided) return
+  save('yledger', { ...e, voided: { by: userId, at: nowIso(), reason } })
+  audit('yledger_void', { entryId: e.id, type: e.type, amount: e.amount, reason }, userId)
+}
+
 /** מכירה ושמירה מיידית */
 export function sell(args) {
   const r = buildSale(args)
@@ -447,7 +482,7 @@ export function drawerStatus(dev = deviceId()) {
     if (s.payment === 'cash') cashSales += s.total
     else if (s.payment === 'credit') creditSales += s.total
     else if (s.payment === 'terminal') terminalSales += s.total
-    else walletSales += s.total
+    else if (s.payment === 'wallet') walletSales += s.total
   }
   for (const w of data.wallet.values()) {
     if (w.deleted || w.createdAt <= since || w.device !== dev) continue

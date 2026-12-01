@@ -19,6 +19,9 @@ import { vfdCfg, setVfdCfg, vfdPick, vfdTest, vfdSupported } from './vfd.js'
 import { drawerCfg, setDrawerCfg, drawerPick, openDrawer, drawerSupported, scanDrawer } from './drawer.js'
 import { Customers, Inventory, Orders } from './Manage.jsx'
 import { Reports, CashCount } from './Reports.jsx'
+import { Yeshiva } from './Yeshiva.jsx'
+import { installEnterNav } from './enterNav.js'
+installEnterNav()
 
 const TOPUP_ID = (() => {
   try {
@@ -74,7 +77,7 @@ function KioskApp() {
     let t
     const reset = () => {
       clearTimeout(t)
-      t = setTimeout(() => setUser(null), 10 * 60 * 1000)
+      t = setTimeout(() => setUser(null), (user.self ? 2 : 10) * 60 * 1000)
     }
     reset()
     ;['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, reset))
@@ -109,12 +112,43 @@ function KioskApp() {
 
   if (!user) return <SellerLogin onLogin={(u) => (setUser(u), setTab('pos'))} acting={!!sync.store?.acting} />
 
+  // רב / איש צוות — קנייה עצמית בלי מוכר: רק מסך קופה, עם הארנק שלו
+  if (user.self) {
+    const me = get('customer', user.customerId)
+    if (!me || me.active === false || !me.selfLogin) {
+      setTimeout(() => setUser(null), 0)
+      return <div className="splash">יוצא…</div>
+    }
+    return (
+      <div className="app">
+        <header className="top">
+          <div className="brand">
+            <span className="logo">ת</span>
+            <span>קנייה עצמית</span>
+          </div>
+          <div className="top-end">
+            <SyncBadge s={sync} />
+            <button className="user-chip" onClick={() => setUser(null)} title="יציאה">
+              🙋 {me.name} · יציאה
+            </button>
+          </div>
+        </header>
+        <main>
+          <Pos key={me.id} user={SELF_USER} self={{ customerId: me.id }} onDone={() => setTimeout(() => setUser(null), 1200)} />
+        </main>
+        <ToastHost />
+        <ConfirmHost />
+      </div>
+    )
+  }
+
   const fresh = get('user', user.id) || user
   const tabs = [
     ['pos', '🛒', 'קופה', true],
     ['customers', '👛', 'ארנקים', true],
     ['inventory', '📦', 'מלאי', fresh.role === 'manager'],
     ['orders', '🚚', 'הזמנות', fresh.role === 'manager'],
+    ['yeshiva', '🏫', 'ישיבה', fresh.role === 'manager'],
     ['reports', '📊', 'דוחות', can(fresh, 'reports')],
     ['count', '💰', 'ספירה', true],
     ['settings', '⚙️', 'הגדרות', true],
@@ -162,6 +196,7 @@ function KioskApp() {
         {tab === 'customers' && <Customers user={fresh} />}
         {tab === 'inventory' && <Inventory user={fresh} />}
         {tab === 'orders' && <Orders user={fresh} />}
+        {tab === 'yeshiva' && <Yeshiva user={fresh} />}
         {tab === 'reports' && <Reports user={fresh} />}
         {tab === 'count' && <CashCount user={fresh} />}
         {tab === 'settings' && <Settings user={fresh} sync={sync} />}
@@ -183,8 +218,111 @@ function SyncBadge({ s }) {
 }
 
 // ---------- כניסת מוכר ----------
+const SELF_USER = { id: 'self', name: 'קנייה עצמית', role: 'self', active: true, perms: {} }
+
 function SellerLogin({ onLogin, acting }) {
   useVersion()
+  const [selfMode, setSelfMode] = useState(false)
+  const selfList = list('customer')
+    .filter((c) => c.active !== false && c.selfLogin && c.pinHash)
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  if (selfMode) return <SelfLogin people={selfList} onBack={() => setSelfMode(false)} onLogin={(c) => onLogin({ id: 'self:' + c.id, self: true, customerId: c.id, name: c.name, role: 'self', perms: {} })} />
+  return <SellerLoginInner onLogin={onLogin} acting={acting} onSelf={selfList.length ? () => setSelfMode(true) : null} />
+}
+
+// ---------- כניסת רבנים וצוות (קנייה עצמית) ----------
+function SelfLogin({ people, onLogin, onBack }) {
+  const [sel, setSel] = useState(null)
+  const [pin, setPin] = useState('')
+  const [err, setErr] = useState('')
+  const [q, setQ] = useState('')
+  const tries = useState(() => ({ n: 0, until: 0 }))[0]
+  function tryPin(p, final) {
+    if (!sel) return
+    if (Date.now() < tries.until) return setErr('יותר מדי ניסיונות. נסה שוב בעוד דקה')
+    if (p.length >= 4 && hashPin(p) === sel.pinHash) {
+      tries.n = 0
+      setPin('')
+      return onLogin(sel)
+    }
+    if (final || p.length >= 6) {
+      tries.n++
+      if (tries.n >= 5) tries.until = Date.now() + 60000
+      setErr('קוד שגוי')
+      setPin('')
+    }
+  }
+  function press(d) {
+    setErr('')
+    const p = (pin + d).slice(0, 6)
+    setPin(p)
+    tryPin(p, false)
+  }
+  useEffect(() => {
+    const h = (e) => {
+      if (!sel) return
+      if (/^\d$/.test(e.key)) press(e.key)
+      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1))
+      else if (e.key === 'Enter') {
+        e.preventDefault()
+        tryPin(pin, true)
+      } else if (e.key === 'Escape') setSel(null)
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  })
+  const shown = q.trim() ? people.filter((c) => c.name.includes(q.trim())) : people
+  return (
+    <div className="login">
+      <div className="login-box">
+        <div className="login-logo">🙋</div>
+        <h1>רבנים וצוות</h1>
+        <p className="muted">קנייה עצמית מהארנק האישי</p>
+        {!sel ? (
+          <>
+            {people.length > 8 && <input placeholder="🔍 חיפוש שם" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />}
+            <div className="seller-list">
+              {shown.map((c) => (
+                <button key={c.id} className="seller" onClick={() => (setSel(c), setPin(''), setErr(''))}>
+                  <span className="av">{c.name[0]}</span>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            <button className="btn" style={{ marginTop: 12 }} onClick={onBack}>
+              ← חזרה לכניסת מוכרים
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="seller sel" onClick={() => (setSel(null), setPin(''))}>
+              <span className="av">{sel.name[0]}</span>
+              {sel.name} <small>החלף</small>
+            </button>
+            <p className="muted small">הקש את הקוד האישי</p>
+            <div className="pin-dots">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={i < pin.length ? 'on' : ''} />
+              ))}
+              {pin.length > 4 && <span className="on" />}
+              {pin.length > 5 && <span className="on" />}
+            </div>
+            {err && <div className="err">{err}</div>}
+            <div className="pad">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map((k) => (
+                <button key={k} onClick={() => (k === '⌫' ? setPin(pin.slice(0, -1)) : k === '✓' ? tryPin(pin, true) : press(k))}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SellerLoginInner({ onLogin, acting, onSelf }) {
   const users = list('user').filter((u) => u.active !== false)
   const [sel, setSel] = useState(users.length === 1 ? users[0] : null)
   const [pin, setPin] = useState('')
@@ -266,6 +404,11 @@ function SellerLogin({ onLogin, acting }) {
                 </button>
               ))}
             </div>
+            {onSelf && (
+              <button className="btn big" style={{ marginTop: 12, width: '100%' }} onClick={onSelf}>
+                🙋 רבנים וצוות — קנייה עצמית
+              </button>
+            )}
           </>
         ) : (
           <>
