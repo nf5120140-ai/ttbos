@@ -2066,3 +2066,11 @@ tr.dim td { opacity: .5; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* חשבונות ספקים */
+.tag.st-overdue, .tag.st-open { background: #ffe8e8; color: #b42318; }
+.tag.st-partial { background: #fff3d6; color: #8a5a00; }
+.tag.st-paid { background: #e3f6e8; color: #1e7a3a; }
+.tag.st-void { background: #eee; color: #777; }
+tr.overdue-row td { background: #fff5f5; }
+button.kpi { border: inherit; font: inherit; }

@@ -341,6 +341,8 @@ export function Yeshiva({ user }) {
                       <small className="neg">
                         בוטל ע״י {r.users.get(e.voided.by) || ''} {e.voided.reason ? `(${e.voided.reason})` : ''}
                       </small>
+                    ) : e.billPayId ? (
+                      <small className="muted">מתשלום ספק — ביטול בעמוד הספקים</small>
                     ) : (
                       <button className="btn small danger" onClick={() => doVoid(e)}>
                         ביטול
