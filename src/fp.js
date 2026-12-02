@@ -11,12 +11,30 @@
 //   POST /identify { timeoutMs }       → { userId, score }  |  { error }
 //   POST /enroll   { presses: 3 }      → { template: base64 } |  { error }
 //   הגשר חייב לענות ל-OPTIONS עם CORS + Access-Control-Allow-Private-Network: true
+//
+// שני סוגי גשר:
+//   • קורא עם SDK (ZK9500 וכו') — שומר תבניות ביומטריות אצל המוכר.
+//   • קורא Windows Hello (mode: "winhello", ראה fpBridgeFiles.js) — האצבעות רשומות
+//     ב-Windows, ואצל המוכר נשמר רק מפתח "winhello:<SID>:<אצבע>". ב-/enroll נשלח גם userId
+//     כדי שהגשר יסרב לקשר אצבע שכבר שייכת למוכר אחר.
 // ============================================================
 import { useEffect, useState } from 'react'
 import { list, subscribe } from './db.js'
 
 const BASE = 'http://127.0.0.1:17575'
-let state = { ready: false, device: '', checked: false }
+let state = { ready: false, device: '', mode: '', checked: false }
+
+// קודי שגיאה מהגשר → הודעה בעברית
+const ERRORS = {
+  TIMEOUT: 'לא הונחה אצבע — נסה שוב',
+  NO_MATCH: 'האצבע לא מוכרת ל-Windows. קודם רושמים אותה ב-Windows Hello',
+  NOT_LINKED: 'האצבע לא משויכת לאף מוכר בתתבוס',
+  BAD_CAPTURE: 'האצבע לא נקלטה טוב — הנח שוב, ישר ובלחיצה קלה',
+  DUPLICATE: 'האצבע הזאת כבר משויכת למוכר אחר',
+  NO_DEVICE: 'קורא טביעות לא נמצא',
+  FORBIDDEN: 'הגשר חסם את הבקשה (כתובת לא מורשית)',
+}
+const errText = (e) => ERRORS[e] || (String(e).startsWith('ERROR_') ? 'שגיאת קורא: ' + e : e)
 const listeners = new Set()
 let loadedSig = ''
 
@@ -37,7 +55,7 @@ async function call(path, body, timeoutMs = 2000) {
       targetAddressSpace: 'local',
     })
     const j = await r.json()
-    if (j.error) throw new Error(j.error)
+    if (j.error) throw new Error(errText(j.error))
     return j
   } finally {
     clearTimeout(t)
@@ -57,7 +75,7 @@ async function loadTemplates(force = false) {
 export async function fpCheck() {
   try {
     const s = await call('/status', null, 800)
-    set({ ready: !!s.ready, device: s.device || '', checked: true })
+    set({ ready: !!s.ready, device: s.device || '', mode: s.mode || '', checked: true })
     if (s.ready) await loadTemplates(true)
   } catch {
     set({ ready: false, checked: true })
@@ -94,9 +112,10 @@ export async function fpIdentify(timeoutMs = 15000) {
   return r
 }
 
-/** רישום אצבע (3 הנחות) — מחזיר תבנית base64 לשמירה אצל המשתמש */
-export async function fpEnroll() {
-  const r = await call('/enroll', { presses: 3 }, 60000)
+/** רישום אצבע (3 הנחות, או הנחה אחת ב-Windows Hello) — מחזיר תבנית/מפתח לשמירה אצל המשתמש */
+export async function fpEnroll(userId) {
+  await loadTemplates().catch(() => {})
+  const r = await call('/enroll', { presses: 3, userId: userId || null }, 60000)
   if (!r.template) throw new Error('הרישום נכשל — נסה שוב')
   return r.template
 }

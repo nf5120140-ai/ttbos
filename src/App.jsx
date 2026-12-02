@@ -4,6 +4,7 @@ import { checkMember, startSync, syncNow, cloudConfigured, cloudLogin, cloudSign
 import { ParentTopup } from './Credit.jsx'
 import { useFingerprint, fpIdentify, fpEnroll } from './fp.js'
 import { downloadKioskZip } from './kioskFiles.js'
+import { downloadFpBridgeZip } from './fpBridgeFiles.js'
 import { managerExit, isKioskDevice, startKioskMode, setKioskSeller, useKioskAlerts, kioskStatus, askNotifyPermission, setKioskDevice, STALE_MIN } from './kiosk.js'
 import { seedDemo } from './seed.js'
 import { useVersion, useSyncStatus, can, toast, confirmDlg, ToastHost, ConfirmHost, Modal, Field, Toggle, downloadFile, fmtTime, fmtDT } from './ui.jsx'
@@ -984,9 +985,17 @@ function UserEditor({ u, me, onClose }) {
   async function enroll() {
     setEnrolling(true)
     try {
-      const t = await fpEnroll()
-      setF((x) => ({ ...x, fpTemplates: [...(x.fpTemplates || []), t].slice(-3) }))
-      toast('✓ האצבע נרשמה — לחץ שמור')
+      const t = await fpEnroll(u.id)
+      const other = list('user').find((x) => x.id !== u.id && (x.fpTemplates || []).includes(t))
+      if (other) throw new Error(`האצבע הזאת כבר משויכת ל${other.name}`)
+      if ((f.fpTemplates || []).includes(t)) {
+        toast('האצבע הזאת כבר רשומה אצלו')
+      } else {
+        // Windows Hello: עד 10 אצבעות (מפתחות קטנים). קורא עם SDK: עד 3 תבניות.
+        const max = fp.mode === 'winhello' ? 10 : 3
+        setF((x) => ({ ...x, fpTemplates: [...(x.fpTemplates || []), t].slice(-max) }))
+        toast('✓ האצבע נרשמה — לחץ שמור')
+      }
     } catch (e) {
       toast(e.message || String(e), 'err')
     }
@@ -1056,7 +1065,7 @@ function UserEditor({ u, me, onClose }) {
         {fp.ready ? (
           <div className="row gap-s">
             <button className="btn small primary" disabled={enrolling} onClick={enroll}>
-              {enrolling ? 'הנח את האצבע 3 פעמים…' : '+ רשום אצבע'}
+              {enrolling ? (fp.mode === 'winhello' ? 'הנח את האצבע על הקורא…' : 'הנח את האצבע 3 פעמים…') : fp.mode === 'winhello' ? '+ קשר אצבע' : '+ רשום אצבע'}
             </button>
             {f.fpTemplates?.length > 0 && (
               <button className="btn small" onClick={() => setF({ ...f, fpTemplates: [] })}>
@@ -1066,6 +1075,11 @@ function UserEditor({ u, me, onClose }) {
           </div>
         ) : (
           <div className="muted small">קורא טביעות לא מחובר למחשב הזה</div>
+        )}
+        {fp.ready && fp.mode === 'winhello' && (
+          <div className="muted small">
+            קודם מוסיפים את האצבע של המוכר ב-Windows (הגדרות ← חשבונות ← אפשרויות כניסה ← טביעת אצבע ← "הוסף אצבע נוספת"), ורק אז "קשר אצבע" כאן.
+          </div>
         )}
       </div>
       <button className="btn primary big grow" onClick={ok}>
@@ -1273,6 +1287,21 @@ function KioskSettings({ part = 'all' }) {
           <span className="muted small">
             יציאה: <b>Ctrl+Shift+Q</b> + קוד מנהל · חזרה: אייקון <b>Tatbus</b> בשולחן העבודה · ביטול נעילה: unlock-kiosk.bat מהדיסק-און-קי + סיסמת מנהל
           </span>
+        </div>
+      </div>
+      <div className="kiosk-install">
+        <b>👆 קורא טביעות אצבע (Windows Hello, למשל Homefish USB)</b>
+        <ol className="small">
+          <li>מחברים את הקורא למחשב הקופה.</li>
+          <li>נכנסים ל-Windows כמשתמש הקופה (לפני הנעילה, או אחרי unlock-kiosk). הגדרות ← חשבונות ← אפשרויות כניסה ← טביעת אצבע: מגדירים PIN אם מבקשים, ומוסיפים אצבע לכל מוכר ("הוסף אצבע נוספת"). עד 10 אצבעות למשתמש Windows — יותר מוכרים? יוצרים משתמש Windows נוסף ומוסיפים שם.</li>
+          <li>מורידים את הקבצים (כפתור למטה), מחלצים לתיקייה אחת ולוחצים פעמיים על <b>install-fp-bridge.bat</b> עם סיסמת מנהל המחשב. צריך להופיע OK.</li>
+          <li>כאן בהגדרות ← משתמשים ← עריכת מוכר ← <b>+ קשר אצבע</b>, המוכר מניח את האצבע פעם אחת ← שמור.</li>
+        </ol>
+        <div className="row gap-s wrap">
+          <button className="btn" onClick={downloadFpBridgeZip}>
+            ⬇ הורד את תוכנת הקורא
+          </button>
+          <span className="muted small">שום טביעה לא יוצאת מהמחשב — תתבוס שומר רק איזה משתמש Windows ואיזו אצבע זוהו.</span>
         </div>
       </div>
       <div className="row gap-s wrap">
