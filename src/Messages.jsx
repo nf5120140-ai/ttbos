@@ -5,6 +5,7 @@
 // תקלה טכנית = שיחה מסוג fault עם מסך, תיאור, צילום מסך וסטטוס (חדש / בטיפול / טופל).
 // ============================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { list, get, save, getSetting, setSetting, productHasCode, productCodes } from './db.js'
 import { useScanTarget } from './scan.js'
 import { useVersion, toast, fmtDT, Modal, Field, Empty } from './ui.jsx'
@@ -330,24 +331,151 @@ export function Compose({ kind, user, lastScreen, onClose, onSent, initialProduc
   )
 }
 
+// במחשב (הקופה) אין "בחירת קובץ" בכלל — חלון בחירת קובץ פותח את סייר הקבצים ומשם אפשר
+// להגיע לכל המחשב. במקום זה: צילום מסך מתוך האפליקציה + חיתוך, שנשלח ישר בהודעה ולא נשמר
+// בשום מקום במחשב. בטלפון/טאבלט נשאר צירוף תמונה רגיל מהגלריה.
+const IS_DESKTOP = typeof navigator !== 'undefined' && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+const CAN_CAPTURE = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// צילום פריים אחד מהמסך. החלון של ההודעה מוסתר לרגע כדי שלא ייכנס לצילום.
+async function grabScreen() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { displaySurface: 'browser' },
+    audio: false,
+    preferCurrentTab: true,
+    selfBrowserSurface: 'include',
+    surfaceSwitching: 'exclude',
+  })
+  document.body.classList.add('tt-capturing')
+  try {
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.srcObject = stream
+    await video.play()
+    await sleep(400) // לתת למסך להתרענן בלי החלון המוסתר
+    const c = document.createElement('canvas')
+    c.width = video.videoWidth
+    c.height = video.videoHeight
+    c.getContext('2d').drawImage(video, 0, 0)
+    return c
+  } finally {
+    stream.getTracks().forEach((t) => t.stop())
+    document.body.classList.remove('tt-capturing')
+  }
+}
+
+function canvasToSmall(src, sx, sy, sw, sh, max = 1280) {
+  const k = Math.min(1, max / Math.max(sw, sh))
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(sw * k))
+  c.height = Math.max(1, Math.round(sh * k))
+  c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.75)
+}
+
+// מסך חיתוך: גוררים מלבן על האזור הרצוי
+function CropScreen({ shot, onDone, onCancel }) {
+  const imgRef = useRef(null)
+  const [rect, setRect] = useState(null) // {x,y,w,h} בפיקסלים של התצוגה
+  const drag = useRef(null)
+  const url = useMemo(() => shot.toDataURL('image/png'), [shot])
+
+  function pos(e) {
+    const b = imgRef.current.getBoundingClientRect()
+    return { x: Math.max(0, Math.min(b.width, e.clientX - b.left)), y: Math.max(0, Math.min(b.height, e.clientY - b.top)) }
+  }
+  function down(e) {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    const p = pos(e)
+    drag.current = p
+    setRect({ x: p.x, y: p.y, w: 0, h: 0 })
+  }
+  function move(e) {
+    if (!drag.current) return
+    const p = pos(e)
+    const a = drag.current
+    setRect({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) })
+  }
+  function up() {
+    drag.current = null
+  }
+  function finish(whole) {
+    const el = imgRef.current
+    const k = shot.width / el.clientWidth
+    if (whole || !rect || rect.w < 10 || rect.h < 10) return onDone(canvasToSmall(shot, 0, 0, shot.width, shot.height))
+    onDone(canvasToSmall(shot, rect.x * k, rect.y * k, rect.w * k, rect.h * k))
+  }
+  const hasRect = rect && rect.w >= 10 && rect.h >= 10
+
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: 'rgba(10,15,30,0.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 12, gap: 10 }} dir="rtl">
+      <div style={{ color: '#fff', fontWeight: 700 }}>✂️ גרור מלבן על החלק שרוצים לשלוח (או שלח את כל המסך)</div>
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+        <div style={{ position: 'relative', touchAction: 'none', cursor: 'crosshair', lineHeight: 0 }} onPointerDown={down} onPointerMove={move} onPointerUp={up}>
+          <img ref={imgRef} src={url} alt="" draggable={false} style={{ maxWidth: '100%', maxHeight: 'calc(100vh - 130px)', display: 'block', userSelect: 'none' }} />
+          {rect && (
+            <div style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h, border: '2px dashed #FFD23F', boxShadow: '0 0 0 9999px rgba(0,0,0,0.45)', pointerEvents: 'none' }} />
+          )}
+        </div>
+      </div>
+      <div className="row gap-s wrap" style={{ justifyContent: 'center' }}>
+        <button type="button" className="btn primary" disabled={!hasRect} onClick={() => finish(false)}>✂️ צרף את החלק המסומן</button>
+        <button type="button" className="btn" onClick={() => finish(true)}>🖥 צרף את כל המסך</button>
+        <button type="button" className="btn" onClick={onCancel}>ביטול</button>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
 function ImageAttach({ img, setImg, hint }) {
   const ref = useRef(null)
+  const [shot, setShot] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  async function capture() {
+    if (busy) return
+    setBusy(true)
+    try {
+      setShot(await grabScreen())
+    } catch (e) {
+      if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('לא הצלחתי לצלם את המסך')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="row gap-s wrap" style={{ alignItems: 'center', margin: '6px 0' }}>
-      <input
-        ref={ref}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={async (e) => {
-          const f = e.target.files?.[0]
-          if (f) setImg(await shrinkImage(f))
-          e.target.value = ''
-        }}
-      />
-      <button type="button" className="btn small" onClick={() => ref.current?.click()}>
-        📎 צרף צילום מסך / תמונה
-      </button>
+      <style>{'.tt-capturing .modal-bg{visibility:hidden !important}'}</style>
+      {IS_DESKTOP ? (
+        CAN_CAPTURE && (
+          <button type="button" className="btn small" onClick={capture} disabled={busy}>
+            📸 צלם מסך
+          </button>
+        )
+      ) : (
+        <>
+          <input
+            ref={ref}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              if (f) setImg(await shrinkImage(f))
+              e.target.value = ''
+            }}
+          />
+          <button type="button" className="btn small" onClick={() => ref.current?.click()}>
+            📎 צרף צילום מסך / תמונה
+          </button>
+        </>
+      )}
       {img && (
         <>
           <img src={img} alt="" style={{ height: 48, borderRadius: 6 }} />
@@ -356,7 +484,18 @@ function ImageAttach({ img, setImg, hint }) {
           </button>
         </>
       )}
-      {hint && !img && <small className="muted">במחשב: Win+Shift+S לצילום, ואז Ctrl+V בתיבת הטקסט</small>}
+      {hint && !img && IS_DESKTOP && <small className="muted">לוחצים "צלם מסך", בוחרים את המסך ומסמנים את החלק הרלוונטי. התמונה נשלחת רק בהודעה ולא נשמרת במחשב.</small>}
+      {shot && (
+        <CropScreen
+          shot={shot}
+          onCancel={() => setShot(null)}
+          onDone={(data) => {
+            setImg(data)
+            setShot(null)
+            toast('📸 הצילום צורף')
+          }}
+        />
+      )}
     </div>
   )
 }
